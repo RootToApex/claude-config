@@ -1,0 +1,20 @@
+# brain-record: ~/.claude 설정 추적. 허용 목록 방식 — 아래에 적은 것만 추적한다.
+/*
+!/.gitignore
+!/settings.json
+!/CLAUDE.md
+!/hooks/
+!/skills/
+# 훅 state·백업·작업자가 자주 쓰는 허용 목록은 제외
+/hooks/state/
+/hooks/**/*.bak*
+/hooks/notion-allow-permanent.txt
+/skills/_bak-*/
+*.bak*
+.DS_Store
+# 시크릿류
+*.pem
+*.key
+.env*
+*credentials*
+*secret*

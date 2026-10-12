@@ -1,0 +1,227 @@
+{
+  "cleanupPeriodDays": 36500,
+  "env": {
+    "CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION": "1000"
+  },
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
+  "permissions": {
+    "allow": [
+      "Bash(python3:*)"
+    ],
+    "deny": [
+      "Bash(git push --force *)",
+      "Bash(git push -f *)"
+    ],
+    "ask": [
+      "Bash(git push * main)"
+    ]
+  },
+  "model": "opus",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/.claude/hooks/teamapp-session-rules.sh"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/claude-buddy-clawd/hooks/clawd-persona.sh"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/.claude/hooks/handoff-index.sh"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/.claude/hooks/teamapp-domain-guard.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__claude_ai_Slack__slack_send_message|mcp__claude_ai_Slack__slack_schedule_message|mcp__claude_ai_Slack__slack_create_canvas|mcp__claude_ai_Slack__slack_update_canvas|mcp__claude_ai_Slack__slack_create_conversation|mcp__claude_ai_Slack__slack_complete_file_upload",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"슬랙 전송 전 확인 — 본문을 먼저 검토하고 승인해 주세요.\"}}'",
+            "statusMessage": "슬랙 전송 승인 대기"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__claude_ai_Notion__(notion-create-pages|notion-update-page)|mcp__claude_ai_Claude_Docs__(batch|update|create)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r '.tool_input | tostring' | grep -iqE 'codex|코덱스' && printf '%s' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"산출물(문서/다이어그램)에 Codex/코덱스 등 검증 과정 언급을 넣지 말 것 — 검증은 과정일 뿐 결과물에 적지 않음.\"}}' || true",
+            "statusMessage": "Codex 언급 차단 검사"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/.claude/hooks/guard-commit-trailers.sh",
+            "statusMessage": "커밋 트레일러·모델명 검사"
+          }
+        ]
+      },
+      {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/.claude/hooks/guard-agent-model.sh",
+            "statusMessage": "서브에이전트 모델 지정 검사"
+          }
+        ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/.claude/hooks/guard-read-size.sh",
+            "statusMessage": "큰 파일·중복 읽기 검사"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/.claude/hooks/guard-push.sh",
+            "statusMessage": "push·통독 검사"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/.claude/hooks/guard-prod-release.sh",
+            "statusMessage": "운영 배포 관문 검사"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/claude-buddy-clawd/hooks/react.sh"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/claude-buddy-clawd/hooks/buddy-comment.sh"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/claude-buddy-clawd/hooks/name-react.sh"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/.claude/hooks/doc-update-reminder.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/.claude/hooks/doc-update-reminder.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "/Users/dev/.claude/statusline/usage-status.sh",
+    "padding": 1,
+    "refreshInterval": 1
+  },
+  "enabledPlugins": {
+    "codex@openai-codex": true,
+    "swift-lsp@claude-plugins-official": true,
+    "jdtls-lsp@claude-plugins-official": true,
+    "typescript-lsp@claude-plugins-official": true,
+    "pyright-lsp@claude-plugins-official": true
+  },
+  "extraKnownMarketplaces": {
+    "claude-plugins-official": {
+      "source": {
+        "source": "github",
+        "repo": "anthropics/claude-plugins-official"
+      }
+    },
+    "openai-codex": {
+      "source": {
+        "source": "github",
+        "repo": "openai/codex-plugin-cc"
+      }
+    }
+  },
+  "feedbackDrafts": "off",
+  "effortLevel": "high",
+  "modelSettings": {
+    "claude-fable-5-1": {
+      "effortLevel": "high"
+    },
+    "claude-opus-5-5": {
+      "effortLevel": "high"
+    }
+  },
+  "tui": "fullscreen",
+  "skipWorkflowUsageWarning": true,
+  "theme": "dark-ansi",
+  "autoCompactEnabled": true
+}
