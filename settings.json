@@ -46,6 +46,15 @@
             "command": "/Users/dev/.claude/hooks/handoff-index.sh"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/Developer/projects/brain/ops/hooks/rec-hook.sh session-start",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PreToolUse": [
@@ -138,6 +147,16 @@
             "command": "/Users/dev/claude-buddy-clawd/hooks/react.sh"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/Developer/projects/brain/ops/hooks/rec-hook.sh ask-answer",
+            "timeout": 5
+          }
+        ],
+        "matcher": "AskUserQuestion"
       }
     ],
     "Stop": [
@@ -158,6 +177,15 @@
             "command": "/Users/dev/claude-buddy-clawd/hooks/name-react.sh"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/dev/Developer/projects/brain/ops/hooks/rec-hook.sh prompt",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -165,18 +193,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/Users/dev/.claude/hooks/doc-update-reminder.sh",
-            "timeout": 5
+            "command": "/Users/dev/Developer/projects/brain/ops/hooks/rec-hook.sh session-end",
+            "timeout": 2
           }
         ]
       }
     ],
-    "PreCompact": [
+    "ConfigChange": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "/Users/dev/.claude/hooks/doc-update-reminder.sh",
+            "command": "/Users/dev/Developer/projects/brain/ops/hooks/rec-hook.sh config-change",
             "timeout": 5
           }
         ]
