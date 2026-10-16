@@ -29,6 +29,16 @@ description: 사용자가 작업을 맡기면 answer-intent 다음, brainstormin
 
 ## 3. 코덱스(Codex) 일꾼 — 실제 작업의 기본 위임처
 - 조사·수정·구현·문서 같은 실제 작업은 기본으로 Codex 일꾼 하네스(`~/Developer/projects/codex-harness`)에 보낸다. 사용법은 그 폴더 README에 있다.
+- 지시서마다 `model`과 `reasoning_effort`를 직접 고른다. 비워 두면 하네스가 거부한다.
+
+  | 작업 | model | reasoning_effort |
+  |---|---|---|
+  | 단순·기계적(형식 변환, 목록 모으기, 문서 다듬기, 정해진 값 바꾸기) | `gpt-6-luna` | `low`~`medium` |
+  | 보통의 구현·조사·문서 작성 | `gpt-6.1-sol` | `medium` |
+  | 원인 불명 디버깅, 설계, 보안, 여러 곳을 건드리는 수정 | `gpt-6-astra` | `high` |
+  | Sol 이 한 번 실패하거나 검사에 막힌 일을 다시 맡길 때 | `gpt-6-astra` | `high` |
+
+  모델을 올릴 때는 지시서에 이유를 한 줄 적는다. 결과 보고에 어느 모델로 돌렸는지 적는다.
 - `harness.py start` 직후 `harness.py wait <작업 ID>`를 Bash `run_in_background`로 띄운다. `status`를 반복해서 조회하지 않는다. 허브는 완료 알림이 올 때만 깨어난다.
 - 지시서의 `related_decisions`에는 `recall`과 `brain search`로 찾은 결정 번호와 본문을 넣는다. 일꾼은 기록 체계 주입을 받지 못한다.
 - 결과는 허브가 검증한다. 필수 검사는 허브가 직접 돌리고, 그 증거를 붙여 `apply`한다. 적용하면 작업 폴더는 바로 지워진다.
