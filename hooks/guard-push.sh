@@ -15,6 +15,10 @@ chunks=$(printf '%s' "$cmd" | grep -oE 'git([[:space:]]+(-C|-c|--git-dir|--work-
 ASK_MAIN=""
 if [ -n "$chunks" ]; then
   cd_dir=$(printf '%s' "$cmd" | sed -nE 's/(^|.*[;&|][[:space:]]*)cd[[:space:]]+([^[:space:];&|]+).*/\2/p' | head -1)
+  # cd ~/... 의 ~ 를 안 풀어 git -C 가 실패 → 가지 확인 불가로 main 오판(ask)하던 것. -C 와 같이 푼다
+  cd_dir="${cd_dir//[\"\']/}"
+  case "$cd_dir" in "~") cd_dir="$HOME" ;; "~/"*) cd_dir="$HOME/${cd_dir#\~/}" ;; esac
+  case "$cd_dir" in ""|/*) ;; *) cd_dir="${cwd%/}/$cd_dir" ;; esac
   while IFS= read -r chunk; do
     [ -z "$chunk" ] && continue
     printf '%s' "$chunk" | grep -q 'keep-local-only-branch' && \

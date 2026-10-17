@@ -1,0 +1,13 @@
+# 기대<TAB>명령 — @F@ 는 기능 가지 저장소, @P@ 는 main 가지 저장소(둘 다 ~/ 아래), @T@ 는 /private/tmp 아래 main 저장소, @$@ 는 프로세스 번호
+pass	cd ~/@F@ && git push -q
+pass	cd ~/@F@ && git add a && git commit -q -m x && git push -q 2>&1 | tail -1
+pass	cd /tmp && echo x; cd ~/@F@ && git push -q
+ask	cd ~/@P@ && git push -q
+ask	cd @T@ && git push
+ask	git push origin main
+ask	git push origin HEAD:main
+ask	cd ~/@F@ && git push origin main
+deny	git push --force origin fix/x
+deny	git push -f
+ask	cd ~/없는폴더-@$@ && git push
+pass	git push -u origin fix/help-page
