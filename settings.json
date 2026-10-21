@@ -55,16 +55,6 @@
             "timeout": 5
           }
         ]
-      },
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "env HARNESS_STATE_DIR=/Users/dev/.local/state/codex-harness /Library/Developer/CommandLineTools/usr/bin/python3 /Users/dev/Developer/projects/codex-harness/tools/hooks/session_start.py",
-            "timeout": 2
-          }
-        ]
       }
     ],
     "PreToolUse": [
@@ -182,16 +172,6 @@
             "timeout": 10
           }
         ]
-      },
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "env HARNESS_STATE_DIR=/Users/dev/.local/state/codex-harness /Library/Developer/CommandLineTools/usr/bin/python3 /Users/dev/Developer/projects/codex-harness/tools/hooks/stop.py",
-            "timeout": 5
-          }
-        ]
       }
     ],
     "UserPromptSubmit": [
@@ -209,16 +189,6 @@
             "type": "command",
             "command": "/bin/sh /Users/dev/Developer/projects/brain/ops/hooks/rec-hook.sh prompt",
             "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "env HARNESS_STATE_DIR=/Users/dev/.local/state/codex-harness /Library/Developer/CommandLineTools/usr/bin/python3 /Users/dev/Developer/projects/codex-harness/tools/hooks/user_prompt_submit.py",
-            "timeout": 2
           }
         ]
       }
