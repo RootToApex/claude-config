@@ -30,7 +30,9 @@ description: 사용자가 작업을 맡기면 answer-intent 다음, brainstormin
 ## 3. 코덱스(Codex) 일꾼 — 실제 작업의 기본 위임처
 - 조사·수정·구현·문서 같은 실제 작업은 기본으로 Codex 일꾼 하네스(`~/Developer/projects/codex-harness`)에 보낸다. 사용법은 그 폴더 README에 있다.
 - 지시서마다 `model`과 `reasoning_effort`를 명시하고, 그 선택의 근거를 `model_reason`에 적는다. 비우면 하네스가 거부한다. 일의 종류별로 모델을 미리 묶어 두지 않는다 — 허브가 그 작업을 보고 판단하고, 근거는 그 작업의 사실(범위·난도·앞선 실패·검증 방법 등)로 댄다. 고를 수 있는 모델은 `codex debug models`로 확인한다. 결과 보고에 어느 모델로 돌렸는지 적는다.
-- `harness.py start` 직후 `harness.py wait <작업 ID>`를 Bash `run_in_background`로 띄운다. `status`를 반복해서 조회하지 않는다. 허브는 완료 알림이 올 때만 깨어난다.
+- `harness.py start --instruction 지시서 --request-id <새 ID>` 직후 `harness.py wait <작업 ID>`를 Bash `run_in_background`로 띄운다. `status`를 반복해서 조회하지 않는다. 허브는 완료 알림이 올 때만 깨어난다.
+- 결과를 바꾸는 명령(`result --reviewed`·`apply`·`resume`·`cancel`·`close`·`handoff`)에는 새 `--request-id`와 직전 응답의 `--expect-revision`(책임이 넘어간 뒤엔 `--expect-epoch`도)을 붙인다. 같은 요청을 다시 보낼 땐 같은 ID, 거부 뒤 새 시도는 새 ID. 정확한 형식은 하네스 README 맨 위 명령 블록.
+- 띄운 작업은 그 세션이 끝까지 닫는다: 적용하면 `apply`, 쓰지 않으면 `close --outcome rejected|superseded --note 이유` 또는 `cancel --reason 이유`. 조사 작업처럼 적용할 게 없으면 `close --outcome accepted --note 이유`. 닫지 않은 작업이 있으면 Stop 훅이 세션 종료를 막는다. 넘길 땐 `handoff --to owner --note ..`.
 - 지시서의 `related_decisions`에는 `recall`과 `brain search`로 찾은 결정 번호와 본문을 넣는다. 일꾼은 기록 체계 주입을 받지 못한다.
 - 결과는 허브가 검증한다. 필수 검사는 허브가 직접 돌리고, 그 증거를 붙여 `apply`한다. 적용하면 작업 폴더는 바로 지워진다.
 - 예외 1: 슬랙·노션·지메일·아티팩트처럼 Claude 전용 도구가 필요한 일은 Claude 서브에이전트나 허브가 맡는다.
