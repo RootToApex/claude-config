@@ -146,6 +146,16 @@
             "statusMessage": "운영 배포 관문 검사"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 \"$HOME/Developer/projects/codex-harness/tools/hooks/brain_guard.py\"",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUse": [
