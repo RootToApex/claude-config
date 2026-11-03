@@ -156,6 +156,14 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 /Users/dev/.claude/hooks/skill-gate/pretool_gate.py"
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -177,6 +185,15 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 /Users/dev/.claude/hooks/skill-gate/observe_skill.py"
+          }
+        ],
+        "matcher": "Skill"
       }
     ],
     "Stop": [
@@ -200,6 +217,14 @@
             "type": "command",
             "command": "env HARNESS_STATE_DIR=/Users/dev/.local/state/codex-harness /Library/Developer/CommandLineTools/usr/bin/python3 /Users/dev/Developer/projects/codex-harness/tools/hooks/stop.py",
             "timeout": 5
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 /Users/dev/.claude/hooks/skill-gate/stop_check.py"
           }
         ]
       }
@@ -229,6 +254,14 @@
             "type": "command",
             "command": "env HARNESS_STATE_DIR=/Users/dev/.local/state/codex-harness /Library/Developer/CommandLineTools/usr/bin/python3 /Users/dev/Developer/projects/codex-harness/tools/hooks/user_prompt_submit.py",
             "timeout": 2
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 /Users/dev/.claude/hooks/skill-gate/prompt_hint.py"
           }
         ]
       }

@@ -1,0 +1,7 @@
+{
+  "mode": "observe",
+  "skills": {
+    "answer-intent": true,
+    "verification-before-completion": true
+  }
+}
