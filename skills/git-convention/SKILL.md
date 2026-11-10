@@ -28,6 +28,10 @@ description: "브랜치·커밋·push·PR·이슈의 실행 또는 문안을 요
 - 실행은 `git commit -m "[type] 요약"` 형태로만 한다.
 
 ## 4. 브랜치·PR 단위
+- **개발은 `dev`, 배포는 `main`.** 새 브랜치는 `dev`에서 따고 PR 대상은 `--base dev`. 저장소에 `dev`가 없으면 `main`에서 `dev`를 먼저 만든다
+- `main`에 push·merge·PR은 사용자가 직접 지시한 배포일 때만. 훅이 확인 창을 띄운다(`guard-git.py`, `guard-push.sh`)
+- 브랜치 이름: `type/영문-소문자-하이픈`(type = feat fix refactor test docs chore build perf release hotfix). **무엇을 바꾸는지**로 짓고 날짜·`review`·`split`·`tmp`·`wip` 같은 작업 방식은 쓰지 않는다(훅이 막는다)
+- 커밋은 기능 하나가 끝날 때마다. 다 만든 뒤 몰아서 쪼개지 않는다. 기능과 그 시험은 같은 커밋
 - 커밋과 PR은 기능별로 나눈다. 여러 기능을 한 PR에 몰아넣지 않는다.
 - 브랜치명에 내부 계획 코드(예: `d2`)를 넣지 않는다.
 - 머지 대상(base) 브랜치도 컨펌 내용에 넣는다. 지시받지 않은 브랜치(예: main)로 올리거나 머지하지 않는다.

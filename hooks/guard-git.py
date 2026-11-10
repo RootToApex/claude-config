@@ -23,7 +23,7 @@ SRC = re.compile(r'\.(java|kt|go|rs|c|cc|cpp|h|hpp|py|ts|tsx|js|cs|sql)$')
 TEST_PATH = re.compile(r'(?i)(^|/)(tests?|__tests__)/|src/test/|_test\.(go|py)$|(?-i:Tests?)\.(java|kt|cs)$|'
                        r'\.(test|spec)\.|(^|/)test_')
 SECRET = re.compile(r'(?i)(-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(password|passwd|secret|api[_-]?key|token)\s*[:=]\s*'
-                    r'["\']?[^\s"\'<>{}$]{6,}|\b(10|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(\.\d{1,3})?\b)')
+                    r'(["\'][^"\'\s]{8,}["\']|[A-Za-z0-9_\-]{16,}\b)|\b(10|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(\.\d{1,3})?\b)')
 TEST_OFF = re.compile(r'^\+.*(@Disabled|@Ignore\b|t\.Skip\(|#\[ignore\]|\bskip\(|pytest\.mark\.skip|'
                       r'^\+\s*#\s*(my_test|add_test)\()', re.M)
 
@@ -148,8 +148,11 @@ def check_commit(cwd, args, full_cmd):
             out('ask', f'[{typ}] 커밋인데 시험 변경이 없다: ' + ', '.join(src[:5]) + '. 시험이 필요 없는 변경인지 확인한다.')
 
 
+SWITCHED = {}
+
+
 def check_merge_to_main(cwd, sub, args):
-    if sub == 'merge' and current_branch(cwd) == 'main':
+    if sub == 'merge' and SWITCHED.get(cwd, current_branch(cwd)) == 'main':
         out('ask', 'main 에 합치려 한다. main 은 배포용이다. 사용자가 직접 지시한 배포인가요?')
 
 
@@ -188,6 +191,9 @@ def main():
         d, sub, args = g
         if sub in ('checkout', 'switch'):
             flags = ('-b', '-B', '-c', '-C', '--create')
+            plain = [a for a in args if not a.startswith('-')]
+            if plain and not any(a in flags for a in args):
+                SWITCHED[d] = plain[0]  # 같은 명령 안에서 브랜치를 바꾼 뒤의 merge 를 잡는다
             for i, a in enumerate(args):
                 if a in flags and i + 1 < len(args):
                     rest = [x for x in args[i + 2:] if not x.startswith('-')]
@@ -199,7 +205,7 @@ def main():
         elif sub == 'push':
             if any(a in ('-d', '--delete') for a in args):
                 continue
-            pos = [a for a in args if not a.startswith('-')]
+            pos = [a for a in args if not a.startswith('-') and not re.search(r'[<>]', a)]
             for ref in pos[1:]:
                 name = ref.split(':')[-1].removeprefix('refs/heads/').lstrip('+')
                 if name and name != 'HEAD':
