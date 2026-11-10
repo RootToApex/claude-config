@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""PreToolUse/Bash — 브랜치 이름·dev 기준, main 합치기, 커밋 메시지·내용을 검사한다.
+
+막음(deny): 브랜치 이름 위반, 커밋 메시지 위반, 빌드 산출물·비밀 스테이징
+물음(ask):  dev가 있는데 dev가 아닌 곳에서 새 브랜치, main 합치기, 여러 영역에 걸친 커밋, 시험 끄기
+force push·main push는 guard-push.sh가 맡는다.
+"""
+import json
+import re
+import shlex
+import subprocess
+import sys
+
+TYPES = 'feat|fix|refactor|test|docs|chore|build|perf'
+BRANCH_RE = re.compile(rf'^(({TYPES}|release|hotfix)/[a-z0-9]+(-[a-z0-9]+)*|dev|main)$')
+BAD_BRANCH_WORDS = re.compile(r'(^|[/-])(review|split|tmp|temp|wip|copy)($|-)')
+MSG_RE = re.compile(rf'^\[({TYPES})\] \S')
+INTERNAL_ID = re.compile(r'\b(R|RV|C|A|B)\d{1,2}\b|\b(DEC|TSK|KNW)-\d+')
+AI_NAME = re.compile(r'(?i)\b(claude|anthropic|codex|gpt|copilot|chatgpt)\b|Co-Authored-By|Generated with')
+ARTIFACT = re.compile(r'(^|/)(build|target|bin|obj|out|dist|node_modules|__pycache__|\.gradle)/|'
+                      r'\.(class|jar|o|obj|a|lib|exe|dll|so|dylib|pyc|pdb)$')
+SRC = re.compile(r'\.(java|kt|go|rs|c|cc|cpp|h|hpp|py|ts|tsx|js|cs|sql)$')
+TEST_PATH = re.compile(r'(?i)(^|/)(tests?|__tests__)/|src/test/|_test\.(go|py)$|(?-i:Tests?)\.(java|kt|cs)$|'
+                       r'\.(test|spec)\.|(^|/)test_')
+SECRET = re.compile(r'(?i)(-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(password|passwd|secret|api[_-]?key|token)\s*[:=]\s*'
+                    r'["\']?[^\s"\'<>{}$]{6,}|\b(10|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(\.\d{1,3})?\b)')
+TEST_OFF = re.compile(r'^\+.*(@Disabled|@Ignore\b|t\.Skip\(|#\[ignore\]|\bskip\(|pytest\.mark\.skip|'
+                      r'^\+\s*#\s*(my_test|add_test)\()', re.M)
+
+
+def out(decision, reason):
+    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse',
+                                             'permissionDecision': decision,
+                                             'permissionDecisionReason': reason}}, ensure_ascii=False))
+    sys.exit(0)
+
+
+def git(cwd, *args):
+    try:
+        r = subprocess.run(['git', '-C', cwd, *args], capture_output=True, text=True, timeout=10)
+        return r.stdout if r.returncode == 0 else ''
+    except Exception:
+        return ''
+
+
+def segments(cmd):
+    """&&, ||, ;, | 로 나눈 각 명령을 토큰 목록으로."""
+    for part in re.split(r'&&|\|\||;|\|', cmd):
+        try:
+            toks = shlex.split(part)
+        except ValueError:
+            toks = part.split()
+        if toks:
+            yield toks
+
+
+def git_sub(toks, cwd):
+    """['git', '-C', d, 'commit', ...] → (실제 cwd, 하위 명령, 나머지)."""
+    if not toks or toks[0] != 'git':
+        return None
+    i, d = 1, cwd
+    while i < len(toks) and toks[i].startswith('-'):
+        if toks[i] == '-C' and i + 1 < len(toks):
+            d = toks[i + 1] if toks[i + 1].startswith('/') else f'{d.rstrip("/")}/{toks[i + 1]}'
+            i += 2
+        elif toks[i] in ('-c', '--git-dir', '--work-tree') and i + 1 < len(toks):
+            i += 2
+        else:
+            i += 1
+    if i >= len(toks):
+        return None
+    return d, toks[i], toks[i + 1:]
+
+
+def has_dev(cwd):
+    return bool(git(cwd, 'rev-parse', '--verify', '--quiet', 'refs/heads/dev') or
+                git(cwd, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/dev'))
+
+
+def current_branch(cwd):
+    return git(cwd, 'rev-parse', '--abbrev-ref', 'HEAD').strip()
+
+
+def check_branch_name(name):
+    if not BRANCH_RE.match(name):
+        out('deny', f"브랜치 이름 '{name}' 위반. 형식: type/영문-소문자-하이픈 (type = {TYPES.replace('|', ' ')} release hotfix). "
+                    "무엇을 바꾸는지 이름에 쓴다.")
+    if re.search(r'\d{4}', name) or BAD_BRANCH_WORDS.search(name.split('/', 1)[-1]):
+        out('deny', f"브랜치 이름 '{name}'에 날짜·작업 방식(review, split, tmp, wip 등)을 쓰지 않는다. 바꾸는 내용으로 짓는다.")
+
+
+def check_new_branch(cwd, name, start):
+    check_branch_name(name)
+    if name in ('dev', 'main'):
+        return
+    if has_dev(cwd):
+        base = start or current_branch(cwd)
+        if base not in ('dev', 'origin/dev'):
+            out('ask', f"새 브랜치 '{name}'를 '{base}'에서 딴다. 개발 브랜치는 dev에서 딴다. 정말 이 기준으로 만들까요?")
+
+
+def check_commit(cwd, args, full_cmd):
+    if re.search(r'\bgit(\s+-[cC]\s+\S+)*\s+add\b', full_cmd):
+        out('deny', 'git add 와 git commit 은 따로 실행한다(스테이징된 파일을 검사해야 한다).')
+    if '--amend' in args and not any(a in ('-m', '--message') or a.startswith('--message=') for a in args):
+        return
+    if any(a in ('-F', '--file') or a.startswith('--file=') for a in args) or '<<' in full_cmd:
+        out('deny', '커밋 메시지는 -m "[type] 한 줄" 하나로만 쓴다(-F·heredoc 금지).')
+    msgs = [args[i + 1] for i, a in enumerate(args[:-1]) if a in ('-m', '--message')]
+    msgs += [a.split('=', 1)[1] for a in args if a.startswith('--message=')]
+    if not msgs:
+        out('deny', 'git commit -m "[type] 한 줄 한국어" 형태로만 커밋한다.')
+    if len(msgs) > 1:
+        out('deny', '-m 은 하나만 쓴다(제목 한 줄, 본문 없음).')
+    msg = msgs[0]
+    if '\n' in msg or '\\n' in msg:
+        out('deny', '커밋 메시지는 한 줄이다.')
+    if not MSG_RE.match(msg):
+        out('deny', f'형식: [type] 한 줄 한국어 (type = {TYPES.replace("|", " ")}). 받은 메시지: {msg}')
+    if not re.search('[가-힣]', msg):
+        out('deny', '커밋 메시지는 한국어로 쓴다.')
+    if re.search(r'(^|\s)등(\s|$)| \+ ', msg):
+        out('deny', "한 커밋에 한 가지 일. '등'·' + '로 여러 일을 잇지 말고 커밋을 나눈다.")
+    if INTERNAL_ID.search(msg):
+        out('deny', '커밋 메시지에 내부 검토 번호(R01, DEC-, TSK- 등)를 쓰지 않는다.')
+    if AI_NAME.search(msg):
+        out('deny', '커밋 메시지에 AI·도구 이름이나 트레일러를 넣지 않는다.')
+
+    staged = [f for f in git(cwd, 'diff', '--cached', '--name-only').splitlines() if f]
+    arts = [f for f in staged if ARTIFACT.search(f)]
+    if arts:
+        out('deny', '빌드 산출물이 스테이징돼 있다: ' + ', '.join(arts[:5]) + '. 빼고 .gitignore 에 넣는다.')
+    diff = git(cwd, 'diff', '--cached', '-U0')
+    added = '\n'.join(l for l in diff.splitlines() if l.startswith('+') and not l.startswith('+++'))
+    m = SECRET.search(added)
+    if m:
+        out('deny', f"스테이징된 변경에 비밀·내부 IP로 보이는 값이 있다({m.group(0)[:12]}…). 빼거나 가린 뒤 커밋한다.")
+    if TEST_OFF.search(diff):
+        out('ask', '이 커밋이 시험을 끄거나 건너뛴다(@Disabled, t.Skip, #[ignore], add_test 주석 등). 이유를 사용자에게 말하고 승인받는다.')
+    areas = sorted({f.split('/', 1)[0] for f in staged if '/' in f and f.split('/', 1)[0] not in ('docs',)})
+    if len(areas) > 1:
+        out('ask', '한 커밋이 여러 영역에 걸친다: ' + ', '.join(areas) + '. 한 가지 일인지 확인한다.')
+    typ = MSG_RE.match(msg).group(1)
+    if typ in ('feat', 'fix'):
+        src = [f for f in staged if SRC.search(f) and not TEST_PATH.search(f)]
+        tests = [f for f in staged if TEST_PATH.search(f)]
+        if src and not tests and not re.search(r'(?m)^\+.*(#\[(tokio::)?test\]|@Test\b|func Test\w*\(|def test_)', diff):
+            out('ask', f'[{typ}] 커밋인데 시험 변경이 없다: ' + ', '.join(src[:5]) + '. 시험이 필요 없는 변경인지 확인한다.')
+
+
+def check_merge_to_main(cwd, sub, args):
+    if sub == 'merge' and current_branch(cwd) == 'main':
+        out('ask', 'main 에 합치려 한다. main 은 배포용이다. 사용자가 직접 지시한 배포인가요?')
+
+
+def check_gh(toks):
+    if toks[:3] == ['gh', 'pr', 'merge'] or toks[:3] == ['gh', 'pr', 'create']:
+        base = None
+        for i, t in enumerate(toks):
+            if t in ('--base', '-B') and i + 1 < len(toks):
+                base = toks[i + 1]
+            elif t.startswith('--base='):
+                base = t.split('=', 1)[1]
+        if toks[2] == 'create' and base in (None, 'main'):
+            out('ask', 'PR 대상이 main(또는 미지정)이다. 개발 PR은 --base dev. main 대상이면 사용자가 직접 지시한 배포인가요?')
+        if toks[2] == 'merge':
+            out('ask', 'PR 을 합치려 한다. 대상이 main 이면 사용자가 직접 지시한 배포여야 한다. 진행할까요?')
+
+
+def main():
+    try:
+        data = json.load(sys.stdin)
+    except Exception:
+        return
+    cmd = (data.get('tool_input') or {}).get('command') or ''
+    cwd = data.get('cwd') or '.'
+    m = re.search(r'(?:^|[;&|]\s*)cd\s+([^\s;&|]+)', cmd)
+    if m:
+        d = m.group(1).strip('"\'').replace('~', str(__import__('pathlib').Path.home()), 1)
+        cwd = d if d.startswith('/') else f'{cwd.rstrip("/")}/{d}'
+    for toks in segments(cmd):
+        if toks[0] == 'gh':
+            check_gh(toks)
+            continue
+        g = git_sub(toks, cwd)
+        if not g:
+            continue
+        d, sub, args = g
+        if sub in ('checkout', 'switch'):
+            flags = ('-b', '-B', '-c', '-C', '--create')
+            for i, a in enumerate(args):
+                if a in flags and i + 1 < len(args):
+                    rest = [x for x in args[i + 2:] if not x.startswith('-')]
+                    check_new_branch(d, args[i + 1], rest[0] if rest else None)
+        elif sub == 'branch':
+            pos = [a for a in args if not a.startswith('-')]
+            if pos and not any(a in ('-d', '-D', '--delete', '-m', '-M', '--list', '-a', '-r') for a in args):
+                check_new_branch(d, pos[0], pos[1] if len(pos) > 1 else None)
+        elif sub == 'push':
+            if any(a in ('-d', '--delete') for a in args):
+                continue
+            pos = [a for a in args if not a.startswith('-')]
+            for ref in pos[1:]:
+                name = ref.split(':')[-1].removeprefix('refs/heads/').lstrip('+')
+                if name and name != 'HEAD':
+                    check_branch_name(name)
+        elif sub == 'commit':
+            check_commit(d, args, cmd)
+        elif sub == 'merge':
+            check_merge_to_main(d, sub, args)
+
+
+if __name__ == '__main__':
+    main()
