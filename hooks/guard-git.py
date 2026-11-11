@@ -135,7 +135,10 @@ def check_commit(cwd, args, full_cmd):
     m = SECRET.search(added)
     if m:
         out('deny', f"스테이징된 변경에 비밀·내부 IP로 보이는 값이 있다({m.group(0)[:12]}…). 빼거나 가린 뒤 커밋한다.")
-    if TEST_OFF.search(diff):
+    # 시험 끄기는 소스·빌드 파일에서만 본다. json·md 같은 데이터·문서 안의 "@Disabled 로 덮지 마라" 같은 글은 시험을 끄지 않는다.
+    code_files = [f for f in staged if SRC.search(f) or re.search(r'(^|/)CMakeLists\.txt$|\.cmake$', f)]
+    code_diff = git(cwd, 'diff', '--cached', '-U0', '--', *code_files) if code_files else ''
+    if TEST_OFF.search(code_diff):
         out('ask', '이 커밋이 시험을 끄거나 건너뛴다(@Disabled, t.Skip, #[ignore], add_test 주석 등). 이유를 사용자에게 말하고 승인받는다.')
     areas = sorted({f.split('/', 1)[0] for f in staged if '/' in f and f.split('/', 1)[0] not in ('docs', 'tests')})
     if len(areas) > 1:
