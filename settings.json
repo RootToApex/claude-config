@@ -207,13 +207,13 @@
         ]
       },
       {
+        "matcher": "Skill",
         "hooks": [
           {
             "type": "command",
             "command": "/usr/bin/python3 /Users/dev/.claude/hooks/skill-gate/observe_skill.py"
           }
-        ],
-        "matcher": "Skill"
+        ]
       },
       {
         "matcher": "Write|Edit|MultiEdit",
@@ -353,7 +353,7 @@
       "effortLevel": "high"
     },
     "claude-opus-5-5": {
-      "effortLevel": "medium"
+      "effortLevel": "high"
     }
   },
   "tui": "fullscreen",

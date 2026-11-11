@@ -137,7 +137,7 @@ def check_commit(cwd, args, full_cmd):
         out('deny', f"스테이징된 변경에 비밀·내부 IP로 보이는 값이 있다({m.group(0)[:12]}…). 빼거나 가린 뒤 커밋한다.")
     if TEST_OFF.search(diff):
         out('ask', '이 커밋이 시험을 끄거나 건너뛴다(@Disabled, t.Skip, #[ignore], add_test 주석 등). 이유를 사용자에게 말하고 승인받는다.')
-    areas = sorted({f.split('/', 1)[0] for f in staged if '/' in f and f.split('/', 1)[0] not in ('docs',)})
+    areas = sorted({f.split('/', 1)[0] for f in staged if '/' in f and f.split('/', 1)[0] not in ('docs', 'tests')})
     if len(areas) > 1:
         out('ask', '한 커밋이 여러 영역에 걸친다: ' + ', '.join(areas) + '. 한 가지 일인지 확인한다.')
     typ = MSG_RE.match(msg).group(1)
@@ -167,7 +167,38 @@ def check_gh(toks):
         if toks[2] == 'create' and base in (None, 'main'):
             out('ask', 'PR 대상이 main(또는 미지정)이다. 개발 PR은 --base dev. main 대상이면 사용자가 직접 지시한 배포인가요?')
         if toks[2] == 'merge':
+            # 대상 가지를 GitHub 에서 확인한다. dev 로 합치는 PR 은 묻지 않는다(개발은 dev, 배포는 main).
+            if pr_base(None, toks) == 'dev':
+                return
             out('ask', 'PR 을 합치려 한다. 대상이 main 이면 사용자가 직접 지시한 배포여야 한다. 진행할까요?')
+
+
+def pr_base(cwd, toks):
+    """gh pr merge 대상 PR 의 base 가지. 번호·저장소를 못 읽거나 조회가 실패하면 None(묻는 쪽으로)."""
+    repo, num = None, None
+    rest = toks[3:]
+    i = 0
+    while i < len(rest):
+        t = rest[i]
+        if t in ('--repo', '-R') and i + 1 < len(rest):
+            repo = rest[i + 1]
+            i += 2
+            continue
+        if t.startswith('--repo='):
+            repo = t.split('=', 1)[1]
+        elif re.fullmatch(r'#?\d+', t) and num is None:
+            num = t.lstrip('#')
+        i += 1
+    if num is None:
+        return None
+    cmd = ['gh', 'pr', 'view', num, '--json', 'baseRefName', '-q', '.baseRefName']
+    if repo:
+        cmd += ['--repo', repo]
+    try:
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=15)
+    except Exception:
+        return None
+    return r.stdout.strip() if r.returncode == 0 else None
 
 
 def main():
