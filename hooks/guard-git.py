@@ -11,10 +11,10 @@ import shlex
 import subprocess
 import sys
 
-TYPES = 'feat|fix|refactor|test|docs|chore|build|perf'
+TYPES = 'feat|fix|docs|refactor|test|chore|perf|build|ci|style'
 BRANCH_RE = re.compile(rf'^(({TYPES}|release|hotfix)/[a-z0-9]+(-[a-z0-9]+)*|dev|main)$')
 BAD_BRANCH_WORDS = re.compile(r'(^|[/-])(review|split|tmp|temp|wip|copy)($|-)')
-MSG_RE = re.compile(rf'^\[({TYPES})\] \S')
+MSG_RE = re.compile(rf'^({TYPES})(\([a-z0-9가-힣./-]+\))?!?: \S')
 INTERNAL_ID = re.compile(r'\b(R|RV|C|A|B)\d{1,2}\b|\b(DEC|TSK|KNW)-\d+')
 AI_NAME = re.compile(r'(?i)\b(claude|anthropic|codex|gpt|copilot|chatgpt)\b|Co-Authored-By|Generated with')
 ARTIFACT = re.compile(r'(^|/)(build|target|bin|obj|out|dist|node_modules|__pycache__|\.gradle)/|'
@@ -72,6 +72,18 @@ def git_sub(toks, cwd):
     return d, toks[i], toks[i + 1:]
 
 
+def is_team_repo(cwd):
+    """원격(origin, 없으면 첫 원격)이 GitHub 이고 소유자가 RootToApex 가 아니면 팀 저장소.
+    원격이 없거나 GitHub 가 아니면(ssh 별칭 등) 우리 저장소. 팀 저장소에는 형식·관례 검사를 걸지 않는다."""
+    url = git(cwd, 'remote', 'get-url', 'origin').strip()
+    if not url:
+        remotes = git(cwd, 'remote').split()
+        if remotes:
+            url = git(cwd, 'remote', 'get-url', remotes[0]).strip()
+    m = re.search(r'github\.com[:/]+([^/\s]+)/', url)
+    return bool(m) and m.group(1).lower() != 'roottoapex'
+
+
 def has_dev(cwd):
     return bool(git(cwd, 'rev-parse', '--verify', '--quiet', 'refs/heads/dev') or
                 git(cwd, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/dev'))
@@ -90,7 +102,8 @@ def check_branch_name(name):
 
 
 def check_new_branch(cwd, name, start):
-    check_branch_name(name)
+    if not is_team_repo(cwd):
+        check_branch_name(name)
     if name in ('dev', 'main'):
         return
     if has_dev(cwd):
@@ -105,21 +118,22 @@ def check_commit(cwd, args, full_cmd):
     if '--amend' in args and not any(a in ('-m', '--message') or a.startswith('--message=') for a in args):
         return
     if any(a in ('-F', '--file') or a.startswith('--file=') for a in args) or '<<' in full_cmd:
-        out('deny', '커밋 메시지는 -m "[type] 한 줄" 하나로만 쓴다(-F·heredoc 금지).')
+        out('deny', '커밋 메시지는 -m "type(범위): 한 줄" 하나로만 쓴다(-F·heredoc 금지).')
     msgs = [args[i + 1] for i, a in enumerate(args[:-1]) if a in ('-m', '--message')]
     msgs += [a.split('=', 1)[1] for a in args if a.startswith('--message=')]
     if not msgs:
-        out('deny', 'git commit -m "[type] 한 줄 한국어" 형태로만 커밋한다.')
+        out('deny', 'git commit -m "type(범위): 한 줄 한국어" 형태로만 커밋한다.')
     if len(msgs) > 1:
         out('deny', '-m 은 하나만 쓴다(제목 한 줄, 본문 없음).')
     msg = msgs[0]
     if '\n' in msg or '\\n' in msg:
         out('deny', '커밋 메시지는 한 줄이다.')
-    if not MSG_RE.match(msg):
-        out('deny', f'형식: [type] 한 줄 한국어 (type = {TYPES.replace("|", " ")}). 받은 메시지: {msg}')
-    if not re.search('[가-힣]', msg):
+    team = is_team_repo(cwd)  # 팀 저장소는 형식·관례(메시지 형식·한국어·등/+·시험 누락·여러 영역)를 건너뛴다
+    if not team and not MSG_RE.match(msg):
+        out('deny', f'형식: type: 한 줄 한국어 또는 type(범위): 한 줄 한국어 (type = {TYPES.replace("|", " ")}). 받은 메시지: {msg}')
+    if not team and not re.search('[가-힣]', msg.split(': ', 1)[1]):
         out('deny', '커밋 메시지는 한국어로 쓴다.')
-    if re.search(r'(^|\s)등(\s|$)| \+ ', msg):
+    if not team and re.search(r'(^|\s)등(\s|$)| \+ ', msg):
         out('deny', "한 커밋에 한 가지 일. '등'·' + '로 여러 일을 잇지 말고 커밋을 나눈다.")
     if INTERNAL_ID.search(msg):
         out('deny', '커밋 메시지에 내부 검토 번호(R01, DEC-, TSK- 등)를 쓰지 않는다.')
@@ -141,14 +155,15 @@ def check_commit(cwd, args, full_cmd):
     if TEST_OFF.search(code_diff):
         out('ask', '이 커밋이 시험을 끄거나 건너뛴다(@Disabled, t.Skip, #[ignore], add_test 주석 등). 이유를 사용자에게 말하고 승인받는다.')
     areas = sorted({f.split('/', 1)[0] for f in staged if '/' in f and f.split('/', 1)[0] not in ('docs', 'tests')})
-    if len(areas) > 1:
+    if not team and len(areas) > 1:
         out('ask', '한 커밋이 여러 영역에 걸친다: ' + ', '.join(areas) + '. 한 가지 일인지 확인한다.')
-    typ = MSG_RE.match(msg).group(1)
-    if typ in ('feat', 'fix'):
+    mt = MSG_RE.match(msg)
+    typ = mt.group(1) if mt else None
+    if not team and typ in ('feat', 'fix'):
         src = [f for f in staged if SRC.search(f) and not TEST_PATH.search(f)]
         tests = [f for f in staged if TEST_PATH.search(f)]
         if src and not tests and not re.search(r'(?m)^\+.*(#\[(tokio::)?test\]|@Test\b|func Test\w*\(|def test_)', diff):
-            out('ask', f'[{typ}] 커밋인데 시험 변경이 없다: ' + ', '.join(src[:5]) + '. 시험이 필요 없는 변경인지 확인한다.')
+            out('ask', f'{typ} 커밋인데 시험 변경이 없다: ' + ', '.join(src[:5]) + '. 시험이 필요 없는 변경인지 확인한다.')
 
 
 SWITCHED = {}
@@ -241,6 +256,8 @@ def main():
                 continue
             pos = [a for a in args if not a.startswith('-') and not re.search(r'[<>]', a)]
             for ref in pos[1:]:
+                if is_team_repo(d):
+                    break
                 name = ref.split(':')[-1].removeprefix('refs/heads/').lstrip('+')
                 if name and name != 'HEAD':
                     check_branch_name(name)

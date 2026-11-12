@@ -86,6 +86,6 @@
 ## 10. 코드·git·문서 규칙 (훅으로 강제)
 
 - **개발은 `dev`, 배포는 `main`.** main push·merge·PR은 사용자가 직접 지시한 배포만(훅이 확인 창). 브랜치는 `type/무엇을-바꾸는지` (`git-convention`)
-- 커밋은 `[type] 한 줄 한국어`, 한 커밋 한 가지 일, 기능과 시험은 같은 커밋. 산출물·비밀·내부 IP 커밋 금지, 시험 끄기는 승인 (`guard-git.py`)
+- 커밋은 Conventional Commits `type: 한 줄 한국어`(범위는 `type(범위): …`, type 10개 feat fix docs refactor test chore perf build ci style), 한 커밋 한 가지 일, 기능과 시험은 같은 커밋. 산출물·비밀·내부 IP 커밋 금지, 시험 끄기는 승인 (`guard-git.py`)
 - 커밋된 DB 마이그레이션은 고치지 않고 새 버전으로 (`guard-migration.py`)
 - 소스 400줄 이하, 설계 문서는 `docs/policy·sa·erd·api` + mermaid neutral (`design-docs`, `warn-edit.py`)
