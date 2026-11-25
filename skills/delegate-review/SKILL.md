@@ -33,7 +33,7 @@ description: "사용자가 작업을 맡기면 answer-intent 다음, brainstormi
 - 변경분 검토를 맡기기 전 허브가 허용된 저장소에서 `git diff`·`git show` 결과와 기준/대상 SHA·미커밋/untracked 목록을 파일로 만들어 대상 폴더의 `inputs/`에 넣는다. 필요한 비밀 아닌 원문도 함께 준비하고 지시서의 `inputs`·`read_scope`에 적는다. 일꾼은 `.git`에 접근하거나 git 명령을 실행하지 않고 이 입력 파일을 읽는다. 권한 거부된 자료를 우회 수집하지 않는다.
 - `harness.py start --instruction 지시서 --request-id <새 ID>` 직후 `harness.py wait <작업 ID>`를 Bash `run_in_background`로 띄운다. `status`를 반복해서 조회하지 않는다. 허브는 완료 알림이 올 때만 깨어난다.
 - 결과를 바꾸는 명령(`result --reviewed`·`apply`·`resume`·`cancel`·`close`·`handoff`)에는 새 `--request-id`와 직전 응답의 `--expect-revision`(책임이 넘어간 뒤엔 `--expect-epoch`도)을 붙인다. 같은 요청을 다시 보낼 땐 같은 ID, 거부 뒤 새 시도는 새 ID. 정확한 형식은 하네스 README 맨 위 명령 블록.
-- 띄운 작업은 그 세션이 끝까지 닫는다: 적용하면 `apply`, 쓰지 않으면 `close --outcome rejected|superseded --note 이유` 또는 `cancel --reason 이유`. 조사 작업처럼 적용할 게 없으면 `close --outcome accepted --note 이유`. 닫지 않은 작업이 있으면 Stop 훅이 세션 종료를 막는다. 넘길 땐 `handoff --to owner --note ..`.
+- 띄운 작업은 그 세션이 끝까지 닫는다: 적용하면 `apply`, 쓰지 않으면 `close --outcome rejected --note 이유` 또는 `cancel --reason 이유`. 후속 작업으로 대체할 땐 새 지시서의 `parent_job_id`에 옛 작업 ID를 넣어 `start`한 뒤 `close --outcome superseded --successor <후속 작업 ID>`(`--successor`가 없으면 거부된다). 조사 작업처럼 적용할 게 없으면 `close --outcome accepted --note 이유`. 일꾼이 `partial`로 끝내 `awaiting_continue`가 된 결과를 채택하려면 `result --reviewed` 뒤 `apply --reviewed-hash … --partial --remaining dropped --note 이유`. 닫지 않은 작업이 있으면 Stop 훅이 세션 종료를 막는다. 넘길 땐 `handoff --to owner --note ..`.
 - 지시서의 `related_decisions`에는 `recall`과 `brain search`로 찾은 결정 번호와 본문을 넣는다. 일꾼은 기록 체계 주입을 받지 못한다.
 - 결과는 허브가 검증한다. 필수 검사는 허브가 직접 돌리고, 그 증거를 붙여 `apply`한다. 적용하면 작업 폴더는 바로 지워진다.
 - 예외 1: 슬랙·노션·지메일·아티팩트처럼 Claude 전용 도구가 필요한 일은 Claude 서브에이전트나 허브가 맡는다.
