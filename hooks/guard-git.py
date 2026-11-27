@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """PreToolUse/Bash — 브랜치 이름·dev 기준, main 합치기, 커밋 메시지·내용을 검사한다.
 
-막음(deny): 브랜치 이름 위반, 커밋 메시지 위반, 빌드 산출물·비밀 스테이징
-물음(ask):  dev가 있는데 dev가 아닌 곳에서 새 브랜치, main 합치기, 여러 영역에 걸친 커밋, 시험 끄기
+원칙: 사용자 확인 창(ask)은 main 쪽에만 띄운다. dev 쪽 규칙 위반은 거절(deny)하고,
+거절 문구에 고치는 법을 적어 에이전트가 스스로 고쳐 다시 하게 한다.
+
+막음(deny): 브랜치 이름 위반, dev가 있는데 dev가 아닌 곳에서 새 브랜치, 커밋 메시지 위반,
+            빌드 산출물·비밀 스테이징, 여러 영역에 걸친 커밋(합치기 커밋은 뺀다), 시험 없는 feat·fix 커밋
+물음(ask):  main 합치기, main 대상(또는 대상 미지정) PR 만들기, 대상이 dev로 확인되지 않은 PR 합치기,
+            시험 끄기
 force push·main push는 guard-push.sh가 맡는다.
 """
 import json
@@ -109,7 +114,9 @@ def check_new_branch(cwd, name, start):
     if has_dev(cwd):
         base = start or current_branch(cwd)
         if base not in ('dev', 'origin/dev'):
-            out('ask', f"새 브랜치 '{name}'를 '{base}'에서 딴다. 개발 브랜치는 dev에서 딴다. 정말 이 기준으로 만들까요?")
+            out('deny', f"새 브랜치 '{name}'를 '{base}'에서 따려 했다. 개발 브랜치는 dev에서 딴다. "
+                        f"고치는 법: `git switch -c {name} origin/dev`(또는 `git switch -c {name} dev`)로 기준을 적어 다시 따거나, "
+                        "`git switch dev` 로 옮긴 뒤 다시 딴다.")
 
 
 def check_commit(cwd, args, full_cmd):
@@ -155,15 +162,20 @@ def check_commit(cwd, args, full_cmd):
     if TEST_OFF.search(code_diff):
         out('ask', '이 커밋이 시험을 끄거나 건너뛴다(@Disabled, t.Skip, #[ignore], add_test 주석 등). 이유를 사용자에게 말하고 승인받는다.')
     areas = sorted({f.split('/', 1)[0] for f in staged if '/' in f and f.split('/', 1)[0] not in ('docs', 'tests')})
-    if not team and len(areas) > 1:
-        out('ask', '한 커밋이 여러 영역에 걸친다: ' + ', '.join(areas) + '. 한 가지 일인지 확인한다.')
+    # 합치기 커밋(MERGE_HEAD 있음)은 원래 여러 영역을 담으므로 영역 검사를 건너뛴다. rev-parse 는 worktree 에서도 맞는 MERGE_HEAD 를 본다.
+    merging = bool(git(cwd, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').strip())
+    if not team and not merging and len(areas) > 1:
+        out('deny', '한 커밋이 여러 영역에 걸친다: ' + ', '.join(areas) + '. 한 커밋에 한 가지 일. '
+                    '고치는 법: 이번 커밋에 넣지 않을 영역을 `git restore --staged <경로>` 로 빼고 영역별로 나눠 커밋한다.')
     mt = MSG_RE.match(msg)
     typ = mt.group(1) if mt else None
     if not team and typ in ('feat', 'fix'):
         src = [f for f in staged if SRC.search(f) and not TEST_PATH.search(f)]
         tests = [f for f in staged if TEST_PATH.search(f)]
         if src and not tests and not re.search(r'(?m)^\+.*(#\[(tokio::)?test\]|@Test\b|func Test\w*\(|def test_)', diff):
-            out('ask', f'{typ} 커밋인데 시험 변경이 없다: ' + ', '.join(src[:5]) + '. 시험이 필요 없는 변경인지 확인한다.')
+            out('deny', f'{typ} 커밋인데 시험 변경이 없다: ' + ', '.join(src[:5]) + '. 기능과 시험은 같은 커밋. '
+                        '고치는 법: 이 변경의 시험을 쓰고 같은 커밋에 스테이징한다. 동작이 바뀌지 않는 변경이면 '
+                        '맞는 type(refactor·chore·docs·build 등)으로 메시지를 바꿔 다시 커밋한다.')
 
 
 SWITCHED = {}

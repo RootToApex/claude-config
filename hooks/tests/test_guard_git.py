@@ -12,6 +12,22 @@ def run(hook, payload):
     return dec, r.returncode, r.stderr
 
 
+def reason(hook, payload):
+    r = subprocess.run(['/usr/bin/python3', f'{H}/{hook}'], input=json.dumps(payload), capture_output=True, text=True)
+    if not r.stdout.strip():
+        return None, ''
+    o = json.loads(r.stdout)['hookSpecificOutput']
+    return o['permissionDecision'], o['permissionDecisionReason']
+
+
+def expect_fix(name, got, want, needles):
+    """결정이 want 이고 거절 문구에 고치는 법(needles 전부)이 들어 있는지."""
+    dec, why = got
+    expect(name, dec, want)
+    missing = [n for n in needles if n not in why]
+    expect(name + ' 문구에 고치는 법', missing, [])
+
+
 def expect(name, got, want):
     ok = got == want
     print(('PASS' if ok else 'FAIL'), name, '->', got, '(want', want, ')')
@@ -31,6 +47,10 @@ open(f'{d}/README.md', 'w').write('x\n'); sh(d, 'git', 'add', '.'); sh(d, 'git',
 def g(cmd):
     return run('guard-git.py', {'tool_input': {'command': cmd}, 'cwd': d})[0]
 
+
+def gw(cmd, cwd=None):
+    return reason('guard-git.py', {'tool_input': {'command': cmd}, 'cwd': cwd or d})
+
 # 브랜치 이름
 expect('좋은 브랜치', g('git switch -c fix/empty-input'), None)
 expect('날짜 브랜치', g('git switch -c fix/review-0101'), 'deny')
@@ -43,7 +63,9 @@ expect('옛 브랜치 삭제는 허용', g('git push origin --delete fix/review-
 expect('flaky-test 허용', g('git switch -c fix/flaky-test'), None)
 # dev 기준
 sh(d, 'git', 'branch', 'dev')
-expect('dev 있는데 main에서 따기', g('git switch -c feat/abc'), 'ask')
+expect_fix('dev 있는데 main에서 따기', gw('git switch -c feat/abc'), 'deny', ['git switch -c feat/abc origin/dev', 'git switch dev'])
+expect_fix('dev 있는데 main 기준을 적어 따기', gw('git branch feat/abc main'), 'deny', ['origin/dev'])
+expect('origin/dev에서 따기', g('git switch -c feat/abc origin/dev'), None)
 expect('dev에서 따기', g('git switch -c feat/abc dev'), None)
 # main 합치기
 expect('main에서 merge', g('git merge dev'), 'ask')
@@ -52,6 +74,7 @@ expect('한 명령에서 main으로 바꾼 뒤 merge', g('git switch main && git
 expect('dev에서 merge', g('git merge feat/x'), None)
 sh(d, 'git', 'switch', '-q', 'main')
 expect('PR base 미지정', g('gh pr create --title x'), 'ask')
+expect('PR base main', g('gh pr create --base main --title x'), 'ask')
 expect('PR base dev', g('gh pr create --base dev --title x'), None)
 # 커밋 메시지
 expect('좋은 커밋', g('git commit -m "docs: 문서 정리"'), None)
@@ -87,9 +110,12 @@ open(f'{d}/k.ps1', 'w').write('$secret = [regex]::Match($a, "x")\n'); sh(d, 'git
 expect('코드 속 secret 변수는 통과', g('git commit -m "chore: 설정"'), None); sh(d, 'git', 'reset', '-q'); os.remove(f'{d}/k.ps1')
 os.makedirs(f'{d}/go'); os.makedirs(f'{d}/rust')
 open(f'{d}/go/a.go', 'w').write('package a\n'); open(f'{d}/rust/a.rs', 'w').write('fn a(){}\n'); sh(d, 'git', 'add', 'go', 'rust')
-expect('여러 영역', g('git commit -m "refactor: 정리"'), 'ask'); sh(d, 'git', 'reset', '-q')
+expect('합치기 아님: MERGE_HEAD 없음', subprocess.run(['git', 'rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd=d).returncode, 1)
+expect_fix('여러 영역', gw('git commit -m "refactor: 정리"'), 'deny', ['git restore --staged']); sh(d, 'git', 'reset', '-q')
 sh(d, 'git', 'add', 'go/a.go')
-expect('fix인데 시험 없음', g('git commit -m "fix: 끊김 → 고침"'), 'ask')
+expect_fix('fix인데 시험 없음', gw('git commit -m "fix: 끊김 → 고침"'), 'deny', ['같은 커밋', 'refactor'])
+expect_fix('feat인데 시험 없음', gw('git commit -m "feat: 끊김 알림"'), 'deny', ['같은 커밋'])
+expect('refactor는 시험 없어도 통과', g('git commit -m "refactor: 끊김 처리 정리"'), None)
 open(f'{d}/go/a_test.go', 'w').write('package a\n'); sh(d, 'git', 'add', 'go')
 expect('fix + 시험', g('git commit -m "fix: 끊김 → 고침"'), None); sh(d, 'git', 'commit', '-qm', 'go')
 open(f'{d}/go/a_test.go', 'a').write('func TestX(t *testing.T) { t.Skip("x") }\n'); sh(d, 'git', 'add', 'go')
@@ -145,6 +171,33 @@ for label, remote in (('RootToApex', 'git@github.com:RootToApex/x.git'), ('원�
     expect(f'{label}: 옛 [feat] 거부', gr(r, 'git commit -m "[feat] 팀 형식"'), 'deny')
     expect(f'{label}: 브랜치 # 거부', gr(r, 'git switch -c feat/dummy#234'), 'deny')
     shutil.rmtree(r)
+
+
+# 합치기 커밋(MERGE_HEAD 있음)은 여러 영역이어도 통과 — 일반 사본과 worktree 둘 다
+mg = mkrepo(None)
+open(f'{mg}/README.md', 'w').write('x\n'); sh(mg, 'git', 'add', '.'); sh(mg, 'git', 'commit', '-qm', 'init')
+sh(mg, 'git', 'switch', '-q', '-c', 'feat/both')
+os.makedirs(f'{mg}/go'); os.makedirs(f'{mg}/rust')
+open(f'{mg}/go/a.go', 'w').write('package a\n'); open(f'{mg}/rust/a.rs', 'w').write('fn a(){}\n')
+sh(mg, 'git', 'add', 'go', 'rust'); sh(mg, 'git', 'commit', '-qm', 'both')
+sh(mg, 'git', 'switch', '-q', 'main')
+sh(mg, 'git', 'merge', '-q', '--no-ff', '--no-commit', 'feat/both')
+expect('합치기 중: MERGE_HEAD 있음', subprocess.run(['git', 'rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd=mg, capture_output=True).returncode, 0)
+expect('합치기 커밋 여러 영역 통과', gr(mg, 'git commit -m "chore: 가지 합치기"'), None)
+sh(mg, 'git', 'merge', '--abort')
+os.makedirs(f'{mg}/go', exist_ok=True); os.makedirs(f'{mg}/rust', exist_ok=True)
+open(f'{mg}/go/b.go', 'w').write('package a\n'); open(f'{mg}/rust/b.rs', 'w').write('fn b(){}\n')
+sh(mg, 'git', 'add', 'go', 'rust')
+expect('합치기 끝난 뒤 여러 영역은 다시 거절', gr(mg, 'git commit -m "refactor: 정리"'), 'deny')
+sh(mg, 'git', 'reset', '-q'); os.remove(f'{mg}/go/b.go'); os.remove(f'{mg}/rust/b.rs')
+wt = f'{mg}-wt'
+sh(mg, 'git', 'worktree', 'add', '-q', '-b', 'chore/merge-wt', wt, 'main')
+sh(wt, 'git', 'merge', '-q', '--no-ff', '--no-commit', 'feat/both')
+expect('worktree 합치기 커밋 여러 영역 통과', gr(wt, 'git commit -m "chore: 가지 합치기"'), None)
+expect('worktree 합치기 중 본 사본은 합치기 아님', subprocess.run(['git', 'rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd=mg, capture_output=True).returncode, 1)
+sh(wt, 'git', 'merge', '--abort')
+sh(mg, 'git', 'worktree', 'remove', '--force', wt)
+shutil.rmtree(mg)
 
 shutil.rmtree(d)
 print('\n실패', len(fails), fails)
