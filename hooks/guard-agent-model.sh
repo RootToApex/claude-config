@@ -34,7 +34,7 @@ esac
 
 # 실제 작업은 Codex 하네스가 기본 위임처 → 프롬프트에 `위임 예외:` 줄(허용 사유 포함) 필수
 prompt=$(printf '%s' "$input" | jq -r '.tool_input.prompt // ""' 2>/dev/null)
-if ! printf '%s\n' "$prompt" | grep -E '^[[:space:]]*위임 예외:' | grep -qE 'Claude 전용 도구|일꾼 접근 불가 경로|Codex 한도 바닥|다른 공급사 검사'; then
+if ! printf '%s\n' "$prompt" | grep -E '^[[:space:]]*위임 예외:' | grep -qE 'Claude 전용 도구|일꾼 접근 불가 경로|Codex 한도 바닥|다른 공급사 검사|사용자 지정'; then
   cat >&2 <<'EOF'
 [차단] Claude 서브에이전트 호출에 위임 예외 사유가 없습니다.
 
