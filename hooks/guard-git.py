@@ -59,6 +59,23 @@ def segments(cmd):
             yield toks
 
 
+BIN_ONLY = re.compile(r'(^|/)bin/')
+NON_BIN_ARTIFACT = re.compile(r'(^|/)(build|target|obj|out|dist|node_modules|__pycache__|\.gradle)/|'
+                              r'\.(class|jar|o|obj|a|lib|exe|dll|so|dylib|pyc|pdb)$')
+
+
+def bin_script(cwd, path):
+    """bin/ 안의 사람이 쓴 스크립트(스테이징된 내용이 '#!' 로 시작)는 빌드 산출물로 보지 않는다.
+    bin/ 말고 다른 산출물 폴더·확장자에 걸리면 예외 없음. 삭제된 파일·읽기 실패는 스크립트로 보지 않는다."""
+    if not BIN_ONLY.search(path) or NON_BIN_ARTIFACT.search(path):
+        return False
+    try:
+        r = subprocess.run(['git', '-C', cwd, 'show', ':' + path], capture_output=True, timeout=10)
+        return r.returncode == 0 and r.stdout[:2] == b'#!'
+    except Exception:
+        return False
+
+
 def git_sub(toks, cwd):
     """['git', '-C', d, 'commit', ...] → (실제 cwd, 하위 명령, 나머지)."""
     if not toks or toks[0] != 'git':
@@ -148,7 +165,7 @@ def check_commit(cwd, args, full_cmd):
         out('deny', '커밋 메시지에 AI·도구 이름이나 트레일러를 넣지 않는다.')
 
     staged = [f for f in git(cwd, 'diff', '--cached', '--name-only').splitlines() if f]
-    arts = [f for f in staged if ARTIFACT.search(f)]
+    arts = [f for f in staged if ARTIFACT.search(f) and not bin_script(cwd, f)]
     if arts:
         out('deny', '빌드 산출물이 스테이징돼 있다: ' + ', '.join(arts[:5]) + '. 빼고 .gitignore 에 넣는다.')
     diff = git(cwd, 'diff', '--cached', '-U0')
