@@ -138,7 +138,7 @@ expect('일반 sql', run('guard-migration.py', {'tool_input': {'file_path': f'{d
 
 # 쓴 파일 경고
 big = f'{d}/go/big.go'; open(big, 'w').write('x\n' * 401)
-expect('401줄 경고', run('warn-edit.py', {'tool_input': {'file_path': big}})[1], 2)
+expect('줄 수로는 경고하지 않음', run('warn-edit.py', {'tool_input': {'file_path': big}})[1], 0)
 open(big, 'w').write('x\n' * 400)
 expect('400줄 통과', run('warn-edit.py', {'tool_input': {'file_path': big}})[1], 0)
 os.makedirs(f'{d}/docs/sa')
