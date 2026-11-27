@@ -19,6 +19,13 @@ description: "사용자가 작업을 맡기면 answer-intent 다음, brainstormi
 - 지시서를 쓰기 전에 원인을 끝까지 잰다. 프로파일·실측 수치와 "어느 호출이 몇 초"를 지시서에 넣는다. 원인을 덜 좁힌 채 보내면 일꾼이 가짜 데이터로만 맞춰 재작업이 는다.
 - `reasoning_effort`는 일의 성격으로 고른다. 자리가 정해진 기계적 수정은 `medium`, 설계·호환을 따져야 할 때만 `high`.
 - `read_scope`에 살아 있는 데이터 폴더(색인·DB·로그)를 넣지 않는다. 폴더 전체(".") 대신 코드·시험·문서 항목을 적는다. 큰 데이터가 복사돼 준비가 수 분 걸리거나 "준비 중 원본 변경"으로 시작에 실패한다.
+- 살아 있는 데이터 폴더가 대상 폴더 안에 있으면 지시서에 `"read_exclude": ["data"]` 처럼 적어 복사와 변경 대조에서 뺀다.
+
+### 하네스 추가 기능 (README 가 정본)
+- **도는 작업에 추가 지시**: 지시서에 `"transport": "app-server"` 를 넣어 띄운 작업은 도는 중에 `harness.py steer JOB --input steer.json --expect-run RUN --request-id .. --expect-revision .. --expect-epoch ..` 로 지시를 더할 수 있다. steer.json 은 `criterion_ids`·`paths`(선택)·`note`. 조사 대상과 보고 내용은 넓힐 수 있고 쓰기 범위·금지 사항·검사는 못 바꾼다. 방향이 틀린 것을 알았으면 끝나기를 기다리지 말고 steer 를 보낸다. 원격 실행에서는 안 된다.
+- **진행 보기**: `harness.py progress JOB` — 단계, 마지막 이벤트 뒤 경과, 완료한 도구 수, 남은 상한. `wait --brief` 는 결과를 짧게.
+- **검증 사본**: `harness.py materialize JOB --dest <새 빈 폴더>` 가 대상 폴더에 변경 묶음을 입힌 사본을 만든다. 허브가 손으로 묶음을 풀지 않는다. 범위 밖 파일(.git 등)은 안 들어가므로 git 이 필요한 시험은 원본 `.git` 을 사본에 복사한다.
+- 반영 전 확인: 시험 전체 + 새 시험을 고치기 전 코드에 돌리기 + 운영 기록 대조 + 실제 작업 하나.
 
 ## 2. 모델 지정: Agent를 부를 때마다 `model`을 명시한다
 아래는 예외로 Claude 서브에이전트를 쓸 때의 모델 지정이다.
