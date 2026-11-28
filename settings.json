@@ -184,6 +184,15 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "matcher": "Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 /Users/dev/.claude/hooks/guard-memory-overwrite.py"
+          }
+        ]
       }
     ],
     "PostToolUse": [
