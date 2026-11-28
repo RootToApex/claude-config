@@ -20,7 +20,7 @@
       "Bash(git push * main)"
     ]
   },
-  "model": "claude-fable-5-2[1m]",
+  "model": "opus",
   "hooks": {
     "SessionStart": [
       {
