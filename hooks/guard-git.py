@@ -203,7 +203,7 @@ def check_merge_to_main(cwd, sub, args):
         out('ask', 'main 에 합치려 한다. main 은 배포용이다. 사용자가 직접 지시한 배포인가요?')
 
 
-def check_gh(toks):
+def check_gh(toks, cwd=None):
     if toks[:3] == ['gh', 'pr', 'merge'] or toks[:3] == ['gh', 'pr', 'create']:
         base = None
         for i, t in enumerate(toks):
@@ -215,7 +215,8 @@ def check_gh(toks):
             out('ask', 'PR 대상이 main(또는 미지정)이다. 개발 PR은 --base dev. main 대상이면 사용자가 직접 지시한 배포인가요?')
         if toks[2] == 'merge':
             # 대상 가지를 GitHub 에서 확인한다. dev 로 합치는 PR 은 묻지 않는다(개발은 dev, 배포는 main).
-            if pr_base(None, toks) == 'dev':
+            # 조회는 명령의 `cd` 대상 폴더에서 한다 — 세션 폴더가 저장소가 아니면 조회가 실패해 늘 묻던 결함
+            if pr_base(cwd, toks) == 'dev':
                 return
             out('ask', 'PR 을 합치려 한다. 대상이 main 이면 사용자가 직접 지시한 배포여야 한다. 진행할까요?')
 
@@ -261,7 +262,7 @@ def main():
         cwd = d if d.startswith('/') else f'{cwd.rstrip("/")}/{d}'
     for toks in segments(cmd):
         if toks[0] == 'gh':
-            check_gh(toks)
+            check_gh(toks, cwd)
             continue
         g = git_sub(toks, cwd)
         if not g:
