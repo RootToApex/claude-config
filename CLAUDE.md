@@ -89,3 +89,4 @@
 - 커밋은 Conventional Commits `type: 한 줄 한국어`(범위는 `type(범위): …`, type 10개 feat fix docs refactor test chore perf build ci style), 한 커밋 한 가지 일, 기능과 시험은 같은 커밋. 산출물·비밀·내부 IP 커밋 금지, 시험 끄기는 승인 (`guard-git.py`)
 - 커밋된 DB 마이그레이션은 고치지 않고 새 버전으로 (`guard-migration.py`)
 - 파일 줄 수 상한은 없다. 서로 다른 책임을 한 파일·클래스에 섞어 구조를 망칠 만큼 길게 쓰지 않는다 — 나눌지는 줄 수가 아니라 책임으로 판단한다. 설계 문서는 `docs/policy·sa·erd·api` + mermaid neutral (`design-docs`, `warn-edit.py`)
+- **새 코드를 쓰기 전에** 이 순서로 본다: ① 설계 문서·고정 결정 ② 새 코드의 자리(어느 폴더·모듈의 책임인지 먼저 정한다, 한 폴더에 몰아 쓰지 않는다) ③ 지금 방식·정석 구조·더 단순한 방식을 나란히 놓고 파일·계층·호출이 적은 쪽 ④ 쓸데없는 포장 함수·중복 호출·안 쓰는 인자를 넣지 않는다. 일꾼에게는 일꾼 규칙(`codex-harness/worker_home/AGENTS.md`)이 같은 내용을 준다. 훅으로 강제하지 않는다
