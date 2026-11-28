@@ -218,7 +218,11 @@ def check_gh(toks, cwd=None):
             # 조회는 명령의 `cd` 대상 폴더에서 한다 — 세션 폴더가 저장소가 아니면 조회가 실패해 늘 묻던 결함
             if pr_base(cwd, toks) == 'dev':
                 return
-            out('ask', 'PR 을 합치려 한다. 대상이 main 이면 사용자가 직접 지시한 배포여야 한다. 진행할까요?')
+            ask_pr_merge()
+
+
+def ask_pr_merge():
+    out('ask', 'PR 을 합치려 한다. 대상이 main 이면 사용자가 직접 지시한 배포여야 한다. 진행할까요?')
 
 
 def pr_base(cwd, toks):
@@ -237,7 +241,11 @@ def pr_base(cwd, toks):
         elif re.fullmatch(r'#?\d+', t) and num is None:
             num = t.lstrip('#')
         i += 1
-    if num is None:
+    return lookup_pr_base(cwd, repo, num)
+
+
+def lookup_pr_base(cwd, repo, num):
+    if not num or (not cwd and not repo):
         return None
     cmd = ['gh', 'pr', 'view', num, '--json', 'baseRefName', '-q', '.baseRefName']
     if repo:
@@ -256,13 +264,34 @@ def main():
         return
     cmd = (data.get('tool_input') or {}).get('command') or ''
     cwd = data.get('cwd') or '.'
+    if 'git' not in cmd and 'gh' not in cmd:
+        return
+    commands, fallback_commands, possible_merges = None, (), 0
+    if 'gh' in cmd:
+        sys.dont_write_bytecode = True
+        try:
+            from shell_commands import MERGE_TEXT, Uncertain, gh_action, merge_target, shell_commands
+        except ImportError:
+            pass
+        else:
+            try:
+                commands = shell_commands(cmd, cwd)
+            except Uncertain as exc:
+                fallback_commands = exc.commands
+                if exc.reinterprets:
+                    possible_merges = len(MERGE_TEXT.findall(cmd))
+
     m = re.search(r'(?:^|[;&|]\s*)cd\s+([^\s;&|]+)', cmd)
     if m:
         d = m.group(1).strip('"\'').replace('~', str(__import__('pathlib').Path.home()), 1)
         cwd = d if d.startswith('/') else f'{cwd.rstrip("/")}/{d}'
     for toks in segments(cmd):
         if toks[0] == 'gh':
-            check_gh(toks, cwd)
+            if toks[:3] != ['gh', 'pr', 'merge']:
+                check_gh(toks, cwd)
+            elif commands is None:
+                check_gh(toks, cwd)
+                possible_merges -= 1
             continue
         g = git_sub(toks, cwd)
         if not g:
@@ -295,6 +324,15 @@ def main():
             check_commit(d, args, cmd)
         elif sub == 'merge':
             check_merge_to_main(d, sub, args)
+
+    if possible_merges > 0:
+        ask_pr_merge()
+    # Keep confirmation for a parsed PR merge when other text requires the legacy check too.
+    for command in fallback_commands if commands is None else commands:
+        if gh_action(command) == ('pr', 'merge'):
+            num, repo = merge_target(command.words[3:])
+            if lookup_pr_base(None if repo else command.cwd, repo, num) != 'dev':
+                ask_pr_merge()
 
 
 if __name__ == '__main__':

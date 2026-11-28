@@ -1,6 +1,7 @@
 import json, os, subprocess, sys, tempfile, shutil
+from pathlib import Path
 
-H = os.path.expanduser('~/.claude/hooks')
+H = Path(__file__).resolve().parents[1]
 fails = []
 
 
@@ -76,6 +77,100 @@ sh(d, 'git', 'switch', '-q', 'main')
 expect('PR base 미지정', g('gh pr create --title x'), 'ask')
 expect('PR base main', g('gh pr create --base main --title x'), 'ask')
 expect('PR base dev', g('gh pr create --base dev --title x'), None)
+
+# 병합 판정은 가짜 gh 로만 확인한다. 같은 번호라도 폴더 또는 --repo 에 따라 base 가 다르다.
+with tempfile.TemporaryDirectory(dir=d) as fixture:
+    root = Path(fixture).resolve()
+    for folder in ('repo main', 'repo dev'):
+        (root / folder).mkdir()
+    fake = root / 'gh'
+    fake.write_text('''#!/bin/bash
+[[ "$1 $2 $3" == 'pr view 5' || "$1 $2 $3" == 'pr view 6' ]] || exit 1
+printf '%s\\n' "$PWD" >> "${0%/*}/ghpwd"
+case "$*" in *'--repo test/main'*) echo main; exit ;; *'--repo test/dev'*) echo dev; exit ;; esac
+case "$PWD" in */'repo main') echo main ;; */'repo dev') echo dev ;; *) exit 1 ;; esac
+''')
+    fake.chmod(0o755)
+    original_path = os.environ['PATH']
+    os.environ['PATH'] = f'{root}:{original_path}'
+    main, dev = root / 'repo main', root / 'repo dev'
+    cases = [
+        ('grep 검색어', "grep 'gh pr merge 5; gh pr merge 6' hooks", main, None),
+        ('rg 뒤 && 실제 병합', "rg 'gh pr merge 5' hooks && gh pr merge 6", main, 'ask'),
+        ('grep 뒤 세미콜론 실제 병합', "grep 'gh pr merge 5' hooks; gh pr merge 6", main, 'ask'),
+        ('반복문 목록', "for c in 'gh pr merge 5'; do printf '%s' \"$c\"; done", main, None),
+        ('반복문 본문', 'for n in 5; do gh pr merge 5; done', main, 'ask'),
+        ('주석과 일반 인자', 'echo gh pr merge 5 # gh pr merge 6', main, None),
+        ('cd 한 폴더 조회', f"cd '{main}' && gh pr merge 5", dev, 'ask'),
+        ('두 번째 cd 에서 dev 병합', f"cd '{main}' && pwd; cd '{dev}' && gh pr merge 5", main, None),
+        ('따옴표 --repo 우선', f"cd '{main}' && gh pr merge 5 --repo 'test/dev'", main, None),
+        ('따옴표 -R 우선', f'cd "{dev}" && gh pr merge 5 -R "test/main"', dev, 'ask'),
+        ('번호 없음', 'gh pr merge --repo test/dev', dev, 'ask'),
+        ('설명 옵션의 숫자는 PR 번호가 아님', 'gh pr merge --body 5', dev, 'ask'),
+        ('조회 실패', 'gh pr merge 7', dev, 'ask'),
+        ('파일 heredoc', "cat > script <<'EOF'\ngh pr merge 5\nEOF", main, None),
+        ('tee 로 파일에 쓰는 heredoc', 'tee script <<EOF\ngh pr merge 5\nEOF', main, None),
+        ('셸 heredoc', 'bash <<EOF\ngh pr merge 5\nEOF', main, 'ask'),
+        ('Python heredoc 본문 실행', "python3 - <<'EOF'\nimport os; os.system(\"gh pr merge 5\")\nEOF", main, 'ask'),
+        ('Node heredoc 본문 실행', "node <<'EOF'\nrequire(\"child_process\").execSync(\"gh pr merge 5\")\nEOF", main, 'ask'),
+        ('모르는 명령의 heredoc 본문', "reader <<'EOF'\ngh pr merge 5\nEOF", main, 'ask'),
+        ('heredoc 이 cat 에서 Python 으로 전달됨',
+         "cat <<'EOF' | python3\nimport os; os.system(\"gh pr merge 5\")\nEOF", main, 'ask'),
+        ('heredoc 이 cat 과 tee 를 거쳐 Node 로 전달됨',
+         "cat <<'EOF' | tee script | node\nrequire(\"child_process\").execSync(\"gh pr merge 5\")\nEOF", main, 'ask'),
+        ('자료 명령끼리 잇는 heredoc', 'cat <<EOF | tee script\ngh pr merge 5\nEOF', main, None),
+        ('cat 에 건넨 여기 문자열', 'cat <<< "gh pr merge 5"', main, None),
+        ('Python 에 건넨 여기 문자열', "python3 - <<< 'import os; os.system(\"gh pr merge 5\")'", main, 'ask'),
+        ('여기 문자열이 cat 에서 Node 로 전달됨',
+         "cat <<< 'require(\"child_process\").execSync(\"gh pr merge 5\")' | node", main, 'ask'),
+        ('heredoc 종료 뒤 실제 병합', "cat > script <<'EOF'\ngh pr merge 5\nEOF\ngh pr merge 6", main, 'ask'),
+        ('셸에 전달한 병합 문자열', "sh -c 'gh pr merge 5'", main, 'ask'),
+        ('절대 경로 셸로 전달', "/bin/bash -c 'gh pr merge 5'", main, 'ask'),
+        ('확장되는 heredoc 본문의 명령 치환', 'cat > script <<EOF\n$(gh pr merge 5)\nEOF', main, 'ask'),
+        ('eval 문자열', "eval 'gh pr merge 5'", main, 'ask'),
+        ('xargs 인자', 'printf 5 | xargs gh pr merge', main, 'ask'),
+        ('ssh 원격 명령', "ssh example.invalid 'gh pr merge 5'", main, 'ask'),
+        ('env와 sudo 실행', 'env sudo gh pr merge 5', main, 'ask'),
+        ('백틱 명령 치환', 'echo `gh pr merge 5`', main, 'ask'),
+        ('source에 전달하기 전의 명령 치환', "source <(printf '%s' 'gh pr merge 5')", main, 'ask'),
+        ('heredoc 으로 쓴 파일을 이어서 실행',
+         "cat > script <<'EOF'\ntrue; gh pr merge 5\nEOF\n./script", main, 'ask'),
+        ('heredoc 으로 쓴 Python 파일을 이어서 실행',
+         "cat > script.py <<'EOF'\nimport os; os.system('true; gh pr merge 5; true')\nEOF\npython3 script.py", main, 'ask'),
+        ('heredoc 으로 쓴 Makefile 을 이어서 실행',
+         "cat > Makefile <<'EOF'\nall:\n\ttrue; gh pr merge 5\nEOF\nmake", main, 'ask'),
+        ('여기 문자열로 쓴 파일을 이어서 실행', "cat <<< 'true; gh pr merge 5' > script; ./script", main, 'ask'),
+        ('echo 로 쓴 파일을 이어서 실행', "echo 'true; gh pr merge 5' > script; ./script", main, 'ask'),
+        ('printf 로 쓴 파일을 이어서 실행', "printf '%s\\n' 'true; gh pr merge 5' > script; ./script", main, 'ask'),
+        ('printf -v 첨자 속 병합 문자열', "printf -v 'a[$(true; gh pr merge 5)]' x", main, 'ask'),
+        ('printf -v 와 다른 자료 명령의 병합 문자열', "printf -v x value; echo 'true; gh pr merge 5'", main, 'ask'),
+        ('작은따옴표 안의 달러 명령 치환', "echo '$(true; gh pr merge 5)'", main, 'ask'),
+        ('작은따옴표 안의 백틱 명령 치환', "echo '`true; gh pr merge 5`'", main, 'ask'),
+        ('gh 별칭 인자 속 병합', "gh alias set --shell zz 'true; gh pr merge 5' && gh zz", main, 'ask'),
+        ('gh 별칭 인자 속 CD 실행', "gh alias set --shell zz 'gh workflow run cd ' && gh zz", main, None),
+        ('상대 경로가 붙은 echo', "./echo 'true; gh pr merge 5'", main, 'ask'),
+        ('절대 경로가 붙은 cat', "/tmp/x/cat 'true; gh pr merge 5'", main, 'ask'),
+        ('따옴표로 감싼 echo', "'echo' 'true; gh pr merge 5'", main, 'ask'),
+        ('따옴표로 감싼 gh 의 기존 판정', "'gh' pr merge 5", main, 'ask'),
+        ('등호가 붙은 gh', '=gh pr merge 5', main, None),
+        ('병합 이후 cd 가 있는 명령의 기존 판정', f"gh pr merge 5 && cd '{main}'", dev, 'ask'),
+        ('OR 뒤 cd 를 dev 로 확정하지 않음', f"cd '{main}' || cd '{dev}' && gh pr merge 5", main, 'ask'),
+        ('줄바꿈 뒤 OR 의 cd 를 dev 로 확정하지 않음', f"cd '{main}' ||\ncd '{dev}' && gh pr merge 5", main, 'ask'),
+    ]
+    try:
+        cmd = f"cd '{dev}' && gh pr merge 5; cd '{main}' && gh pr merge 5"
+        expect('각 병합의 실행 폴더 조회', run('guard-git.py', {'tool_input': {'command': cmd}, 'cwd': str(dev)})[0], 'ask')
+        queries = root / 'ghpwd'
+        actual = queries.read_text().splitlines() if queries.exists() else []
+        expect('가짜 gh 가 두 폴더를 순서대로 조회', actual, [str(dev), str(main)])
+        for label, cmd, cwd, want in cases:
+            dec, code, error = run('guard-git.py', {'tool_input': {'command': cmd}, 'cwd': str(cwd)})
+            expect(label, dec, want)
+            if code != 0:
+                expect(label + ' 훅 실행', (code, error), (0, ''))
+    finally:
+        os.environ['PATH'] = original_path
+
 # 커밋 메시지
 expect('좋은 커밋', g('git commit -m "docs: 문서 정리"'), None)
 expect('옛 [type] 형식 거부', g('git commit -m "[feat] 로그인 잠금"'), 'deny')
@@ -102,7 +197,8 @@ expect('add와 묶음', g('git add . && git commit -m "docs: 정리"'), 'deny')
 # 스테이징 내용
 os.makedirs(f'{d}/java/build'); open(f'{d}/java/build/A.class', 'w').write('x'); sh(d, 'git', 'add', '-f', 'java/build/A.class')
 expect('산출물', g('git commit -m "build: 빌드"'), 'deny'); sh(d, 'git', 'reset', '-q')
-os.makedirs(f'{d}/bin'); open(f'{d}/bin/run', 'w').write('#!/bin/sh\necho hi\n'); sh(d, 'git', 'add', '-f', 'bin/run')
+os.makedirs(f'{d}/bin'); open(f'{d}/bin/run', 'w').write('#!/bin/sh\ngh pr merge 5\n'); sh(d, 'git', 'add', '-f', 'bin/run')
+open(f'{d}/bin/run', 'w').write('작업 트리에는 shebang 없음\n')
 expect('bin 스크립트는 통과', g('git commit -m "chore: 실행 스크립트를 고침"'), None); sh(d, 'git', 'reset', '-q')
 open(f'{d}/bin/tool', 'wb').write(b'\xcf\xfa\xed\xfe binary'); sh(d, 'git', 'add', '-f', 'bin/tool')
 expect('bin 바이너리는 거절', g('git commit -m "chore: 도구를 넣음"'), 'deny'); sh(d, 'git', 'reset', '-q')
