@@ -55,6 +55,7 @@ description: "사용자가 작업을 맡기면 answer-intent 다음, brainstormi
 - 띄운 작업은 그 세션이 끝까지 닫는다: 적용하면 `apply`, 쓰지 않으면 `close --outcome rejected --note 이유` 또는 `cancel --reason 이유`. 후속 작업으로 대체할 땐 새 지시서의 `parent_job_id`에 옛 작업 ID를 넣어 `start`한 뒤 `close --outcome superseded --successor <후속 작업 ID>`(`--successor`가 없으면 거부된다). 조사 작업처럼 적용할 게 없으면 `close --outcome accepted --note 이유`. 일꾼이 `partial`로 끝내 `awaiting_continue`가 된 결과를 채택하려면 `result --reviewed` 뒤 `apply --reviewed-hash … --partial --remaining dropped --note 이유`. 닫지 않은 작업이 있으면 Stop 훅이 세션 종료를 막는다. 넘길 땐 `handoff --to owner --note ..`.
 - 지시서의 `related_decisions`에는 `recall`과 `brain search`로 찾은 결정 번호와 본문을 넣는다. 일꾼은 기록 체계 주입을 받지 못한다.
 - 결과는 허브가 검증한다. 필수 검사는 허브가 직접 돌리고, 그 증거를 붙여 `apply`한다. 적용하면 작업 폴더는 바로 지워진다.
+- brain 저장소의 수정 지시서에는 시험 전체와 함께 "안 쓰는 import·변수" 검사를 필수로 넣는다: `{"id": "hub-ruff", "actor": "hub", "command": ["/Users/dev/.local/share/pytools-venv/bin/ruff", "check", "--select", "F401,F841", "brain"], "cwd": ".", "required": true}`. 무시 주석(noqa)으로 덮지 않게 금지 사항에 적는다. 하네스 저장소에는 넣지 않는다(시험이 쓰는 재노출이 대부분 걸려 틀린 지적이 된다).
 - 예외 1: 슬랙·노션·지메일·아티팩트처럼 Claude 전용 도구가 필요한 일은 Claude 서브에이전트나 허브가 맡는다.
 - 예외 2: `~/.claude`처럼 일꾼이 읽을 수 없는 경로가 필요한 일. 이때는 일꾼이 스크립트를 만들고, 허브가 검토한 뒤 실행한다.
 - 예외 3: Codex 한도가 바닥났을 때는 Claude 서브에이전트가 맡는다.
