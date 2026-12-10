@@ -34,7 +34,15 @@ esac
 
 # 실제 작업은 Codex 하네스가 기본 위임처 → 프롬프트에 `위임 예외:` 줄(허용 사유 포함) 필수
 prompt=$(printf '%s' "$input" | jq -r '.tool_input.prompt // ""' 2>/dev/null)
-if ! printf '%s\n' "$prompt" | grep -E '^[[:space:]]*위임 예외:' | grep -qE 'Claude 전용 도구|일꾼 접근 불가 경로|Codex 한도 바닥|다른 공급사 검사|사용자 지정'; then
+# '사용자 지정'은 같은 줄에 사용자 원문 인용(따옴표)이 있어야 통과한다
+exc=$(printf '%s\n' "$prompt" | grep -E '^[[:space:]]*위임 예외:')
+ok=0
+if printf '%s\n' "$exc" | grep -qE 'Claude 전용 도구|일꾼 접근 불가 경로|Codex 한도 바닥|다른 공급사 검사'; then
+  ok=1
+elif printf '%s\n' "$exc" | grep -E '사용자 지정' | grep -qE "['\"‘’“”]"; then
+  ok=1
+fi
+if [ "$ok" -ne 1 ]; then
   cat >&2 <<'EOF'
 [차단] Claude 서브에이전트 호출에 위임 예외 사유가 없습니다.
 
@@ -43,12 +51,14 @@ if ! printf '%s\n' "$prompt" | grep -E '^[[:space:]]*위임 예외:' | grep -qE 
   흐름: harness.py start --request-id <새 ID> -> wait <작업 ID> (Bash run_in_background) -> result -> apply/close (--request-id·--expect-revision, README 맨 위)
 
 예외라면 프롬프트에 아래 형식의 줄을 쓰세요.
-  위임 예외: <넷 중 하나> (구체 사유)
+  위임 예외: <다섯 중 하나> (구체 사유)
 
   Claude 전용 도구    : 슬랙·노션·지메일·아티팩트·크롬 등 Claude 쪽 도구가 필요한 일
   일꾼 접근 불가 경로 : ~/.claude, 하네스 상태 폴더, 하네스가 없는 다른 기기 등 일꾼이 읽을 수 없는 경로가 필요한 일
   Codex 한도 바닥     : Codex 사용 한도가 소진되어 일꾼을 쓸 수 없을 때
   다른 공급사 검사   : 구현과 검사는 다른 공급사 — Codex 가 구현한 것을 Claude 가 독립 검토할 때
+  사용자 지정          : 사용자가 이 일의 모델·공급사를 Claude 로 지정했거나 Codex 를 쓰지 말라고 했을 때. 날짜와 사용자 원문을 따옴표로 인용해야 통과
+                       예) 위임 예외: 사용자 지정 (MM-DD 사용자 "다른 모델로 해")
 EOF
   exit 2
 fi
