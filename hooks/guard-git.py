@@ -29,8 +29,8 @@ TEST_PATH = re.compile(r'(?i)(^|/)(tests?|__tests__)/|src/test/|_test\.(go|py)$|
                        r'\.(test|spec)\.|(^|/)test_')
 SECRET = re.compile(r'(?i)(-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(password|passwd|secret|api[_-]?key|token)\s*[:=]\s*'
                     r'(["\'][^"\'\s]{8,}["\']|[A-Za-z0-9_\-]{16,}\b)|\b(10|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(\.\d{1,3})?\b)')
-TEST_OFF = re.compile(r'^\+.*(@Disabled|@Ignore\b|t\.Skip\(|#\[ignore\]|\bskip\(|pytest\.mark\.skip|'
-                      r'^\+\s*#\s*(my_test|add_test)\()', re.M)
+TEST_OFF = re.compile(r'^\+(.*(@Disabled|@Ignore\b|t\.Skip\(|#\[ignore\]|\bskip\(|pytest\.mark\.skip)|'
+                      r'\s*#\s*(my_test|add_test)\()', re.M)
 
 
 def out(decision, reason):

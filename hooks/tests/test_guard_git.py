@@ -222,6 +222,15 @@ open(f'{d}/go/a_test.go', 'w').write('package a\n'); sh(d, 'git', 'add', 'go')
 expect('fix + 시험', g('git commit -m "fix: 끊김 → 고침"'), None); sh(d, 'git', 'commit', '-qm', 'go')
 open(f'{d}/go/a_test.go', 'a').write('func TestX(t *testing.T) { t.Skip("x") }\n'); sh(d, 'git', 'add', 'go')
 expect('시험 끄기', g('git commit -m "test: 정리"'), 'ask'); sh(d, 'git', 'reset', '-q', '--hard')
+cmake = f'{d}/CMakeLists.txt'
+open(cmake, 'w').write('add_test(NAME a COMMAND a)\nmy_test(b)\n'); sh(d, 'git', 'add', 'CMakeLists.txt')
+expect('시험 추가는 시험 끄기 아님', g('git commit -m "test: 정리"'), None); sh(d, 'git', 'commit', '-qm', 'cmake')
+open(cmake, 'w').write('# add_test(NAME a COMMAND a)\nmy_test(b)\n'); sh(d, 'git', 'add', 'CMakeLists.txt')
+expect('add_test 주석 처리', g('git commit -m "test: 정리"'), 'ask'); sh(d, 'git', 'reset', '-q', '--hard')
+open(cmake, 'w').write('add_test(NAME a COMMAND a)\n  #my_test(b)\n'); sh(d, 'git', 'add', 'CMakeLists.txt')
+expect('my_test 주석 처리', g('git commit -m "test: 정리"'), 'ask'); sh(d, 'git', 'reset', '-q', '--hard')
+open(cmake, 'w').write('# 시험 목록\nadd_test(NAME a COMMAND a) # add_test( 설명\nmy_test(b)\n'); sh(d, 'git', 'add', 'CMakeLists.txt')
+expect('일반 주석과 줄 끝 설명은 시험 끄기 아님', g('git commit -m "test: 정리"'), None); sh(d, 'git', 'reset', '-q', '--hard')
 expect('git 아닌 명령', g('ls -la'), None)
 
 # 마이그레이션

@@ -225,7 +225,8 @@ bash hooks/tests/guard-korean-reply.test.sh
 | `settings.json` 상태줄 | `statusline/usage-status.sh` | `statusLine` 을 지운다 |
 | `CLAUDE.md`, 스킬 | `리뷰렌즈.md`, `doc-writing-rules.md`, `publish-checklist.md`, `~/Developer/HANDOFF/_규칙.md` | 자기 문서로 바꾸거나 그 줄을 뺀다 |
 | `CLAUDE.md`, 스킬 | 기록 명령 `rec`·`recall`·`brain`·`brain-rec`, 작업 하네스 `harness.py` | `doc-refresh`, `delegate-review`, `codex-ask` 는 이 도구 없이는 그대로 쓸 수 없다 |
-| 스킬 | `prod-release`, `ask`, `note-verify` 스킬 | 다른 스킬이 이름만 언급한다. 그 줄을 뺀다 |
+| `delegate-review` | `~/.local/share/pytools-venv/` 의 ruff·vulture | 자기 도구 경로로 바꾸거나 그 줄을 뺀다 |
+| 스킬 | `report-writing`, `prod-release`, `ask`, `note-verify` 스킬 | 다른 스킬이 이름만 언급한다. 그 줄을 뺀다 |
 | `systematic-debugging`, `brainstorming` | `root-cause-tracing.md`, `defense-in-depth.md`, `condition-based-waiting.md`, `find-polluter.sh`, `spec-document-reviewer-prompt.md` 같은 보조 파일 | [obra/superpowers](https://github.com/obra/superpowers) 의 같은 이름 스킬에서 가져오거나 그 줄을 뺀다 |
 
 외부 글을 참고해 고쳐 쓴 스킬의 출처와 허가 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있다.
