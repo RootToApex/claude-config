@@ -3,6 +3,8 @@
 !/.gitignore
 !/settings.json
 !/CLAUDE.md
+!/README.md
+!/THIRD_PARTY_NOTICES.md
 !/hooks/
 !/skills/
 # 훅 state·백업·작업자가 자주 쓰는 허용 목록은 제외
