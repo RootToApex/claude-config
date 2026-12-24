@@ -11,6 +11,7 @@
 force push·main push는 guard-push.sh가 맡는다.
 """
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -22,6 +23,10 @@ BAD_BRANCH_WORDS = re.compile(r'(^|[/-])(review|split|tmp|temp|wip|copy)($|-)')
 MSG_RE = re.compile(rf'^({TYPES})(\([a-z0-9가-힣./-]+\))?!?: \S')
 INTERNAL_ID = re.compile(r'\b(R|RV|C|A|B)\d{1,2}\b|\b(DEC|TSK|KNW)-\d+')
 AI_NAME = re.compile(r'(?i)\b(claude|anthropic|codex|gpt|copilot|chatgpt)\b|Co-Authored-By|Generated with')
+# 이 저장소들만 두 번째 -m 으로 아래 서명 한 줄을 허용한다. 모델명·세션 링크는 어디서나 막는다.
+SIGNATURE = 'Co-Authored-By: Claude <noreply@anthropic.com>'
+SIGNED_REPOS = {'brain', 'codex-harness', 'claude-config', 'dev-tools',
+                'skill-loop', 'jarvis-calendar', 'voice-variants', 'colima-ondemand'}
 ARTIFACT = re.compile(r'(^|/)(build|target|bin|obj|out|dist|node_modules|__pycache__|\.gradle)/|'
                       r'\.(class|jar|o|obj|a|lib|exe|dll|so|dylib|pyc|pdb)$')
 SRC = re.compile(r'\.(java|kt|go|rs|c|cc|cpp|h|hpp|py|ts|tsx|js|cs|sql)$')
@@ -106,6 +111,13 @@ def is_team_repo(cwd):
     return bool(m) and m.group(1).lower() != 'roottoapex'
 
 
+def may_sign(cwd):
+    top = git(cwd, 'rev-parse', '--show-toplevel').strip()
+    if not top or is_team_repo(cwd):
+        return False
+    return os.path.basename(top) in SIGNED_REPOS or os.path.realpath(top) == os.path.realpath(os.path.expanduser('~/.claude'))
+
+
 def has_dev(cwd):
     return bool(git(cwd, 'rev-parse', '--verify', '--quiet', 'refs/heads/dev') or
                 git(cwd, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/dev'))
@@ -147,6 +159,8 @@ def check_commit(cwd, args, full_cmd):
     msgs += [a.split('=', 1)[1] for a in args if a.startswith('--message=')]
     if not msgs:
         out('deny', 'git commit -m "type(범위): 한 줄 한국어" 형태로만 커밋한다.')
+    if len(msgs) == 2 and msgs[1] == SIGNATURE and may_sign(cwd):
+        msgs = msgs[:1]
     if len(msgs) > 1:
         out('deny', '-m 은 하나만 쓴다(제목 한 줄, 본문 없음).')
     msg = msgs[0]

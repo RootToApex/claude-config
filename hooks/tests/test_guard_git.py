@@ -241,6 +241,26 @@ expect('커밋된 마이그레이션 수정', run('guard-migration.py', {'tool_i
 expect('새 마이그레이션 수정', run('guard-migration.py', {'tool_input': {'file_path': f'{mdir}/V3__new.sql'}})[0], None)
 expect('일반 sql', run('guard-migration.py', {'tool_input': {'file_path': f'{d}/README.md'}})[0], None)
 
+# Claude 서명: 정해 둔 저장소에서만, 모델명 없는 한 줄만
+SIG = 'Co-Authored-By: Claude <noreply@anthropic.com>'
+
+
+def trailer(cmd):
+    return subprocess.run(['/bin/bash', f'{H}/guard-commit-trailers.sh'], input=json.dumps({'tool_input': {'command': cmd}}),
+                          capture_output=True, text=True).returncode
+
+
+signed = f'{tempfile.mkdtemp()}/brain'; os.makedirs(signed); sh(signed, 'git', 'init', '-q', '-b', 'dev')
+ok_cmd = f'git commit -m "docs: 설명을 고침" -m "{SIG}"'
+bad_cmd = ok_cmd.replace('Claude <', 'Claude Opus 5 <')
+expect('서명 허용 저장소', gw(ok_cmd, signed)[0], None)
+expect('서명: 그 밖의 저장소 거부', gw(ok_cmd)[0], 'deny')
+expect('서명: 모델명 거부', gw(bad_cmd, signed)[0], 'deny')
+expect('서명: 제목의 AI 이름 거부', gw(ok_cmd.replace('설명을', 'claude 설명을'), signed)[0], 'deny')
+expect('서명 훅: 정해진 한 줄', trailer(ok_cmd), 0)
+expect('서명 훅: 모델명', trailer(bad_cmd), 2)
+expect('서명 훅: PR 본문', trailer(f'gh pr create --body x -m "{SIG}"'), 2)
+
 # 쓴 파일 경고
 big = f'{d}/go/big.go'; open(big, 'w').write('x\n' * 401)
 expect('줄 수로는 경고하지 않음', run('warn-edit.py', {'tool_input': {'file_path': big}})[1], 0)
@@ -249,9 +269,9 @@ expect('400줄 통과', run('warn-edit.py', {'tool_input': {'file_path': big}})[
 os.makedirs(f'{d}/docs/sa')
 md = f'{d}/docs/sa/overview.md'
 open(md, 'w').write('# a\n```mermaid\nflowchart LR\n  A-->B\n```\n')
-expect('테마 없는 mermaid', run('warn-edit.py', {'tool_input': {'file_path': md}})[1], 2)
+expect('테마 없는 mermaid', run('warn-edit.py', {'tool_input': {'file_path': md}})[1], 0)
 open(md, 'w').write('# a\n```mermaid\n%%{init: {"theme": "neutral"}}%%\nflowchart LR\n  A-->B\n```\n')
-expect('neutral mermaid', run('warn-edit.py', {'tool_input': {'file_path': md}})[1], 0)
+expect('테마를 고정한 mermaid', run('warn-edit.py', {'tool_input': {'file_path': md}})[1], 2)
 open(md, 'w').write('# 구조\n글만 있음\n')
 expect('sa 문서에 그림 없음', run('warn-edit.py', {'tool_input': {'file_path': md}})[1], 2)
 
