@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -77,9 +78,33 @@ class PublicPush(unittest.TestCase):
 
     def test_already_pushed_commits_are_not_scanned_again(self):
         self.commit('비밀회사')
+        self.git('remote', 'add', 'origin', URL)
         self.git('update-ref', 'refs/remotes/origin/dev', 'HEAD')
         self.commit('새 줄', name='b.md')
         self.assertIsNone(self.push())
+
+    def test_commit_only_on_another_remote_is_scanned(self):
+        self.commit('비밀회사')
+        self.git('remote', 'add', 'private', 'https://github.com/someone/private-app.git')
+        self.git('update-ref', 'refs/remotes/private/dev', 'HEAD')
+        self.assertIn('비공개 낱말', self.push())
+
+    def test_commit_and_push_in_one_command_is_denied(self):
+        for joint in (' && ', '\n'):
+            self.assertIn('나눠', self.push(f'git commit -qm x{joint}git push {URL} dev'))
+        self.assertIsNone(self.push('git commit -qm x && git push https://github.com/someone/private-app.git dev'))
+
+    def test_multi_line_command_is_scanned(self):
+        self.commit('비밀회사')
+        self.assertIn('비공개 낱말', self.push(f'cd {self.repo}\ngit push {URL} dev', cwd='/'))
+        self.assertIn('비공개 낱말', self.push(f'git push \\\n  {URL} dev'))
+
+    def test_missing_parser_is_denied(self):
+        alone = os.path.join(self.dir.name, HOOK.name)
+        shutil.copy(HOOK, alone)
+        r = subprocess.run(['/usr/bin/python3', alone], input=json.dumps({'tool_input': {'command': 'git push'}, 'cwd': self.repo}),
+                           capture_output=True, text=True)
+        self.assertIn('"deny"', r.stdout)
 
     def test_remote_name_cd_and_other_repositories(self):
         self.commit('비밀회사')

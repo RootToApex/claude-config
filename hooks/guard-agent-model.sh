@@ -48,7 +48,7 @@ if [ "$ok" -ne 1 ]; then
 
 실제 작업(조사·수정·구현·문서)은 Codex 일꾼 하네스로 보내세요.
   README: ~/Developer/projects/codex-harness/README.md
-  흐름: harness.py start --request-id <새 ID> -> wait <작업 ID> (Bash run_in_background) -> result -> apply/close (--request-id·--expect-revision, README 맨 위)
+  흐름: harness.py start --request-id <새 ID> -> wait <작업 ID> (Bash run_in_background) -> result -> apply/close (--request-id·--expect-revision, 위 README 의 '작업 맡기기')
 
 예외라면 프롬프트에 아래 형식의 줄을 쓰세요.
   위임 예외: <다섯 중 하나> (구체 사유)

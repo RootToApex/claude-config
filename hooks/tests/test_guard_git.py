@@ -250,7 +250,7 @@ def trailer(cmd):
                           capture_output=True, text=True).returncode
 
 
-signed = f'{tempfile.mkdtemp()}/brain'; os.makedirs(signed); sh(signed, 'git', 'init', '-q', '-b', 'dev')
+signed_tmp = tempfile.mkdtemp(); signed = f'{signed_tmp}/brain'; os.makedirs(signed); sh(signed, 'git', 'init', '-q', '-b', 'dev')
 ok_cmd = f'git commit -m "docs: 설명을 고침" -m "{SIG}"'
 bad_cmd = ok_cmd.replace('Claude <', 'Claude Opus 5 <')
 expect('서명 허용 저장소', gw(ok_cmd, signed)[0], None)
@@ -330,6 +330,7 @@ sh(wt, 'git', 'merge', '--abort')
 sh(mg, 'git', 'worktree', 'remove', '--force', wt)
 shutil.rmtree(mg)
 
+shutil.rmtree(signed_tmp)
 shutil.rmtree(d)
 print('\n실패', len(fails), fails)
 sys.exit(1 if fails else 0)
