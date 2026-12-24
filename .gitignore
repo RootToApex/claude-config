@@ -16,6 +16,7 @@
 /skills/synced/**/.last-*
 *.bak*
 .DS_Store
+__pycache__/
 # 시크릿류
 *.pem
 *.key
