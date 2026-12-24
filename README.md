@@ -34,7 +34,7 @@ echo '{"tool_input":{"subagent_type":"Explore"}}' | bash hooks/guard-agent-model
 
 `~/.claude` 를 통째로 덮지 말고 하나씩 옮깁니다.
 
-1. 훅 파일을 `~/.claude/hooks/` 에 복사합니다. `guard-git.py` 는 `shell_commands.py` 와 함께, `skill-gate` 는 폴더째 옮깁니다.
+1. 훅 파일을 `~/.claude/hooks/` 에 복사합니다. `guard-git.py` 는 `shell_commands.py` 와, `guard-public-push.py` 는 `guard-git.py` 와 함께, `skill-gate` 는 폴더째 옮깁니다.
 2. 자기 `~/.claude/settings.json` 의 `hooks` 에 등록을 더합니다. 이벤트와 matcher 는 이 저장소의 `settings.json` 에서 같은 훅을 찾아 따릅니다.
 
    ```json
@@ -63,8 +63,8 @@ echo '{"tool_input":{"subagent_type":"Explore"}}' | bash hooks/guard-agent-model
 | `settings.json` 의 `permissions.allow` | `python3` 명령을 묻지 않고 허용합니다. 원하지 않으면 뺍니다 |
 | `settings.json` 의 `cleanupPeriodDays`, `model`, `theme`, `enabledPlugins` | 개인 취향 값입니다 |
 | `hooks/guard-git.py` 의 `is_team_repo()` | 자기 GitHub 소유자 이름(소문자). 그대로 두면 자기 GitHub 저장소가 팀 저장소로 분류돼 커밋·브랜치 형식 검사를 건너뜁니다 |
-| `hooks/guard-git.py` 의 `SIGNED_REPOS` | Claude 공동 작성 서명을 허용할 자기 저장소 이름. 비우면 모든 저장소에서 막습니다 |
-| `hooks/guard-public-push.py` 의 `PUBLIC_REPOS` | 올리기 전에 검사할 자기 저장소 이름. 막을 낱말은 `~/.config/public-push/words.txt` 에 한 줄씩 적습니다 |
+| `hooks/guard-git.py` 의 `SIGNED_REPOS` | Claude 공동 작성 서명을 허용할 자기 저장소의 폴더 이름. 비우면 `~/.claude` 를 뺀 모든 저장소에서 막습니다 |
+| `hooks/guard-public-push.py` 의 `PUBLIC_REPOS` | 올리기 전에 검사할 자기 저장소 이름. 막을 낱말은 `~/.config/public-push/words.txt` 에 한 줄씩 적습니다. `DEC`·`TSK`·`KNW` 번호 검사는 이 환경의 기록 번호를 막는 것이니 필요 없으면 `PATTERNS` 에서 뺍니다 |
 | `hooks/guard-push.sh` 의 `keep-local-only-branch` | 절대 올리면 안 되는 자기 브랜치 이름. 없으면 그 검사를 뺍니다 |
 | `hooks/guard-agent-model.sh` | 별도 작업 하네스를 쓰지 않으면 `위임 예외:` 줄 검사를 뺍니다. 그대로 두면 `model` 을 적어도 막힙니다 |
 | `hooks/handoff-index.sh` | `~/Developer` 와 검색 도구 경로 |
@@ -80,9 +80,9 @@ echo '{"tool_input":{"subagent_type":"Explore"}}' | bash hooks/guard-agent-model
 | 훅 | 걸리는 때 | 결과 | 시험 |
 | --- | --- | --- | --- |
 | `guard-push.sh` | Bash: push, `cat` | 막기: 강제 push, 지정한 브랜치 push, 60KB 넘는 파일을 `cat` 으로 통째로 읽기<br>묻기: `main` push, 현재 브랜치를 확인할 수 없는 push | `guard-push.test.sh`(push 만) |
-| `guard-git.py` | Bash: 브랜치, 커밋, merge, push, `gh pr` | 막기: 브랜치 이름과 기준, 커밋 메시지 형식, 빌드 산출물, 비밀값과 내부 IP, 시험 없는 `feat`·`fix`, 여러 영역에 걸친 커밋<br>묻기: `main` merge, 대상이 `main` 이거나 확인되지 않는 PR, 시험을 끄는 커밋 | `test_guard_git.py` |
-| `guard-commit-trailers.sh` | Bash: `git commit`, `gh pr create`·`edit` | 막기: AI 서명, 모델 이름, 세션 링크. 정해 둔 저장소의 `Co-Authored-By: Claude` 한 줄은 통과 | `test_guard_git.py`(서명만) |
-| `guard-public-push.py` | Bash: 공개용 저장소로 push | 막기: 새로 올라갈 커밋에 개인 경로, 이메일, 전화번호, 사설 IP, 토큰, 비공개 낱말이 있는 경우. 커밋과 파일, 줄을 사유로 알립니다 | `test_guard_public_push.py` |
+| `guard-git.py` | Bash: 브랜치, 커밋, merge, push, `gh pr` | 막기: 브랜치 이름과 기준, 커밋 메시지 형식(한국어 한 줄), 빌드 산출물, 비밀값과 내부 IP, 시험 없는 `feat`·`fix`, 여러 영역에 걸친 커밋<br>묻기: `main` merge, 대상이 `main` 이거나 확인되지 않는 PR, 시험을 끄는 커밋 | `test_guard_git.py` |
+| `guard-commit-trailers.sh` | Bash: `git commit`, `gh pr create`·`edit` | 막기: AI 서명, 모델 이름, 세션 링크. 정해 둔 저장소의 `Co-Authored-By: Claude` 한 줄은 통과. 허용된 저장소인지는 `guard-git.py` 가 보므로 함께 등록합니다 | `test_guard_git.py`(서명만) |
+| `guard-public-push.py` | Bash: 공개용 저장소로 push | 막기: 새로 올라갈 커밋에 개인 경로, 이메일, 전화번호, 주민번호, 사설 IP, 토큰, 내부 기록 번호, 비공개 낱말이 있거나 작성자 이메일, 메시지의 모델명·세션 링크가 걸리는 경우. 커밋과 push 를 한 명령에 이어 쓴 경우. 커밋과 파일, 줄을 사유로 알립니다 | `test_guard_public_push.py` |
 | `guard-agent-model.sh` | Agent | 막기: `model` 이나 위임 사유 줄이 없는 호출. `fork` 는 통과 | 없음 |
 | `guard-read-size.sh` | Read | 막기: 구간 없이 60KB 넘는 파일 읽기, 안 바뀐 파일의 같은 구간을 세 번째 읽기 | 없음 |
 | `guard-migration.py` | Write·Edit | 막기: 이미 커밋된 DB 마이그레이션 수정 | `test_guard_git.py` |
@@ -95,7 +95,7 @@ echo '{"tool_input":{"subagent_type":"Explore"}}' | bash hooks/guard-agent-model
 | `settings.json` 안의 한 줄 명령 | Notion·Claude Docs 쓰기 | 막기: 본문에 Codex 가 언급된 경우 | 없음 |
 
 - `guard-git.py` 는 PR 을 합치기 전에 `gh pr view` 로 대상 브랜치를 조회합니다. 조회하지 못하면 묻습니다.
-- `guard-public-push.py` 는 검사를 끝내지 못해도 막습니다. `gitleaks` 가 있으면 비밀 값도 함께 찾습니다. 터미널에서 직접 하는 push 는 검사하지 않습니다.
+- `guard-public-push.py` 는 검사 도중 오류가 나거나 100초를 넘기면 막습니다. `gitleaks` 가 있으면 비밀 값도 함께 찾습니다. 터미널에서 직접 하는 push, 스크립트나 별칭 안의 push 는 검사하지 못하므로 공개 전에는 따로 확인합니다.
 - `guard-read-size.sh` 는 읽은 기록을, `guard-read-size.sh` 와 `guard-push.sh` 는 큰 파일을 막은 기록을 `~/.claude/hooks/state/` 에 남깁니다.
 - `skill-gate` 의 설정, 판정 범위, 저장하는 기록은 [skill-gate 문서](hooks/skill-gate/README.md)에 있습니다.
 
@@ -139,7 +139,7 @@ Claude 가 요청을 보고 알맞은 스킬을 부릅니다. 부르는 조건�
 python3 -I skills/source-check/scripts/check_source.py <폴더>
 ```
 
-종료 코드는 0 걸린 것 없음, 1 읽고 판단할 것 있음, 2 위험 신호 있음, 3 검사 실패입니다. 0 도 안전하다는 보장은 아닙니다.
+종료 코드는 0 걸린 것 없음, 1 읽고 판단할 것 있음, 2 위험 신호 있음, 3 검사 실패입니다. 0 도 안전하다는 보장은 아닙니다. 이 저장소에 돌리면 악성 목록과 검사 규칙 자체가 걸려 2 가 나옵니다.
 
 ## 작동 방식
 
@@ -225,13 +225,14 @@ bash hooks/tests/guard-korean-reply.test.sh
 | 가리키는 곳 | 없는 것 | 가져다 쓸 때 |
 | --- | --- | --- |
 | `settings.json` 훅 | `hooks/teamapp-session-rules.sh`, `hooks/teamapp-domain-guard.sh`, `hooks/guard-prod-release.sh` | 등록을 지웁니다 |
-| `settings.json` 훅 | `codex-harness`, `brain`, `claude-buddy-clawd` 폴더의 스크립트 | 등록을 지웁니다. `codex-harness` 것은 Python 이라 남겨 두면 입력, Bash, 답변 끝내기가 막힙니다 |
+| `settings.json` 훅 | `~/Developer/projects/` 아래 [codex-harness](https://github.com/RootToApex/codex-harness), [brain](https://github.com/RootToApex/brain), [claude-buddy-clawd](https://github.com/RootToApex/claude-buddy-clawd) 폴더의 스크립트 | 쓰지 않는 도구의 등록을 지웁니다. `codex-harness` 것은 Python 이라 남겨 두면 입력, Bash, 답변 끝내기가 막힙니다 |
 | `settings.json` 상태줄 | `statusline/usage-status.sh` | `statusLine` 을 지웁니다 |
 | `CLAUDE.md`, 스킬 | `리뷰렌즈.md`, `doc-writing-rules.md`, `publish-checklist.md`, `~/Developer/HANDOFF/_규칙.md` | 자기 문서로 바꾸거나 그 줄을 뺍니다 |
-| `CLAUDE.md`, 스킬 | 기록 명령 `rec`·`recall`·`brain`·`brain-rec`, 작업 하네스 `harness.py` | `doc-refresh`, `delegate-review`, `codex-ask` 는 이 도구 없이는 그대로 쓸 수 없습니다 |
+| `CLAUDE.md`, 스킬 | 기록 명령 `rec`·`recall`·`brain`·`brain-rec`([brain](https://github.com/RootToApex/brain)), 작업 하네스 `harness.py`([codex-harness](https://github.com/RootToApex/codex-harness)) | `doc-refresh`, `delegate-review`, `codex-ask` 는 이 도구 없이는 그대로 쓸 수 없습니다 |
+| `CLAUDE.md` | 브라우저 자동화 도구 `ego-browser` | 쓰지 않으면 그 줄을 뺍니다 |
 | `delegate-review` | `~/.local/share/pytools-venv/` 의 ruff·vulture | 자기 도구 경로로 바꾸거나 그 줄을 뺍니다 |
 | 스킬 | `report-writing`, `prod-release`, `ask`, `note-verify` 스킬 | 다른 스킬이 이름만 언급합니다. 그 줄을 뺍니다 |
-| `systematic-debugging`, `brainstorming` | `root-cause-tracing.md`, `defense-in-depth.md`, `condition-based-waiting.md`, `find-polluter.sh`, `spec-document-reviewer-prompt.md` 같은 보조 파일 | [obra/superpowers](https://github.com/obra/superpowers) 의 같은 이름 스킬에서 가져오거나 그 줄을 뺍니다 |
+| `systematic-debugging` | `root-cause-tracing.md`, `defense-in-depth.md`, `condition-based-waiting.md`, `find-polluter.sh` 같은 보조 파일 | [obra/superpowers](https://github.com/obra/superpowers) 의 같은 이름 스킬에서 가져오거나 그 줄을 뺍니다 |
 
 외부 글을 참고해 고쳐 쓴 스킬의 출처와 허가 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있습니다.
 

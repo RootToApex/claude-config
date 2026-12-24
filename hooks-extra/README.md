@@ -53,7 +53,7 @@ deny를 구현하는 길은 두 개고, 이 모음은 둘 다 씁니다.
 
 ask는 JSON 방식으로만 됩니다 — `exit 2`에는 대응물이 없습니다.
 
-판단이 안 서면 막는 쪽(fail-closed)이 기본입니다.
+입력을 읽지 못하거나 `jq`가 없으면 대부분 막지 않고 통과합니다. 설치 뒤 아래 확인을 꼭 합니다.
 
 ## 설치
 
@@ -64,8 +64,8 @@ ask는 JSON 방식으로만 됩니다 — `exit 2`에는 대응물이 없습니�
 ```bash
 git clone https://github.com/RootToApex/claude-config
 mkdir -p ~/.claude/hooks
-cp claude-config/hooks-extra/hooks/*.sh ~/.claude/hooks/
-cp -r claude-config/hooks-extra/hooks/notion-approval ~/.claude/hooks/
+cp -n claude-config/hooks-extra/hooks/*.sh ~/.claude/hooks/        # 같은 이름의 파일이 있으면 건너뜁니다
+cp -Rn claude-config/hooks-extra/hooks/notion-approval ~/.claude/hooks/
 chmod +x ~/.claude/hooks/*.sh ~/.claude/hooks/notion-approval/*.sh
 ```
 
@@ -78,6 +78,7 @@ chmod +x ~/.claude/hooks/*.sh ~/.claude/hooks/notion-approval/*.sh
 
 ```bash
 # ① 배선된 명령의 파일이 존재하고 실행 가능한가 — 아무것도 안 나오면 정상
+#    settings.example.json 처럼 스크립트 경로를 바로 적은 등록만 확인합니다
 jq -r '.hooks[][].hooks[].command' ~/.claude/settings.json | awk '{print $1}' | \
   while read -r p; do p="${p/#\$HOME/$HOME}"; p="${p/#\~/$HOME}"; \
     [ -x "$p" ] || echo "없음/실행불가: $p"; done
@@ -93,9 +94,9 @@ printf '{"tool_name":"Bash","tool_input":{"command":"git add -A"}}' \
 
 원본은 제 개인 환경에서 돌던 훅이라, 공개하면서 **사람·조직을 특정할 수 있는 값을 전부 제거했습니다.**
 
-- **실명·GitHub 로그인·팀원 아이디** → 삭제 (`guard-outbound-text.sh`의 금지어 목록은 **빈 채로** 두었습니다)
+- **사람 이름과 계정** → 삭제 (`guard-outbound-text.sh`의 금지어 목록은 **빈 채로** 두었습니다)
 - **개인 절대경로**(`/Users/<이름>/...`) → `$HOME` 또는 placeholder
-- **내부 문서명·사내 브랜치명·프로젝트 고유 규칙** → 삭제
+- **내부 문서명·브랜치명·프로젝트 고유 규칙** → 삭제
 - **보호 대상 파일 경로** → `guard-protected-files.sh`의 패턴은 예시만 남김
 
 즉 **그대로 복사하면 일부 훅은 아무것도 막지 않습니다.** `# TODO:` 표시가 있는 자리를 본인 값으로 채워야 동작합니다. 특히:
@@ -104,7 +105,7 @@ printf '{"tool_name":"Bash","tool_input":{"command":"git add -A"}}' \
 |---|---|
 | `guard-outbound-text.sh` | `BANNED` 목록 — 외부로 나가면 안 되는 이름·문서명·도구명 |
 | `guard-protected-files.sh` | `PROTECTED` 패턴 — 덮어쓰기 전에 물어야 할 정본 파일 |
-| `guard-ai-traces.sh` | (선택) `EXTRA_TERMS` — 산출물에 나오면 안 되는 도구명. 비워두면 커밋 서명 차단만 동작 |
+| `guard-ai-traces.sh` | (선택) `EXTRA_TERMS` — 산출물에 나오면 안 되는 도구명. 비워두면 커밋 서명 차단만 동작합니다. Bash에도 배선돼 있으면 그 낱말이 든 명령이 모두 막히고, 문서 본문까지 보려면 문서 도구 matcher에도 직접 배선해야 합니다 |
 | `guard-bash-danger.sh` | (선택) 절대 push 금지할 브랜치명, 절대 지우면 안 되는 경로 |
 | `settings.example.json` | **메시징 MCP matcher** — `mcp__<메시징서버>__...` 를 실제 도구 이름으로. 안 바꾸면 matcher가 아무것도 매칭하지 않아 `gate-outbound-message.sh`가 **조용히 안 돕니다** |
 
