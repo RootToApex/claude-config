@@ -1,6 +1,6 @@
 # 외부 저작물 고지
 
-이 저장소의 아래 파일은 공개 스킬을 참고해 한국어로 고쳐 썼다. 원문을 번역해 옮긴 부분이 있을 수 있어 허가 고지를 함께 싣는다.
+이 저장소의 아래 파일은 공개 스킬을 참고해 한국어로 고쳐 썼습니다. 원문을 번역해 옮긴 부분이 있을 수 있어 허가 고지를 함께 싣습니다.
 
 | 원 저장소 | 허가 조건 | 참고한 스킬 | 이 저장소의 파일 |
 | --- | --- | --- | --- |
@@ -10,7 +10,7 @@
 | [EveryInc/compound-engineering-plugin](https://github.com/EveryInc/compound-engineering-plugin) | MIT | ce-handoff | `planning-handoff.md` |
 | [affaan-m/ECC](https://github.com/affaan-m/ECC) | MIT | strategic-compact, security-review, skill-stocktake, springboot-tdd, kotlin-testing | `planning-handoff.md`, `security-review.md`, `skill-evaluation.md`, `test-first.md` |
 | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) | MIT | security-and-hardening | `security-review.md` |
-| [anthropics/skills](https://github.com/anthropics/skills/tree/main/skills/skill-creator) | Apache-2.0, Copyright 2026 Anthropic, PBC | skill-creator | `skill-evaluation.md`. 평가 방법만 참고했고 원문은 싣지 않았다 |
+| [anthropics/skills](https://github.com/anthropics/skills/tree/main/skills/skill-creator) | Apache-2.0, Copyright 2026 Anthropic, PBC | skill-creator | `skill-evaluation.md`. 평가 방법만 참고했고 원문은 싣지 않았습니다 |
 
 참고 자료의 위치
 
@@ -21,7 +21,7 @@
 
 ## MIT 허가 고지
 
-위 표의 MIT 저장소에 공통으로 적용된다.
+위 표의 MIT 저장소에 공통으로 적용됩니다.
 
 ```text
 MIT License
