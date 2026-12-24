@@ -1,6 +1,6 @@
 ---
 name: design-docs
-description: "설계 문서·README·정책·구조도·ERD·API 문서를 쓰거나 고치거나 정리할 때, 새 프로젝트를 시작할 때 문서를 쓰기 전에 반드시 먼저 사용한다. \"문서 써줘\", \"설계 정리해\", \"ERD 그려\", \"API 문서\", \"구조도\", \"README 정리\"가 입구다. README는 공통 차례(사내용 조건 항목 포함)를 따르고 공개 전환은 해당 파일로 넘긴다. 따로 지시가 없어도 docs/policy·sa·erd·api 구조와 mermaid(neutral) 그림을 기본으로 쓴다."
+description: "설계 문서·README·정책·구조도·ERD·API 문서를 쓰거나 고치거나 정리할 때, 새 프로젝트를 시작할 때 문서를 쓰기 전에 반드시 먼저 사용한다. \"문서 써줘\", \"설계 정리해\", \"ERD 그려\", \"API 문서\", \"구조도\", \"README 정리\"가 입구다. README는 공통 차례(사내용 조건 항목 포함)를 따르고 공개 전환은 해당 파일로 넘긴다. 따로 지시가 없어도 docs/policy·sa·erd·api 구조와 mermaid 그림을 기본으로 쓴다."
 ---
 
 # 설계 문서 기본 구조
@@ -34,7 +34,7 @@ docs/
 - 저장소를 공개로 돌리면 `~/.claude/publish-checklist.md` 를 연다
 
 ## 2. 그림은 mermaid
-- 모든 그림 첫 줄: `%%{init: {"theme": "neutral"}}%%`
+- 그림에 테마를 고정하지 않는다. GitHub 이 밝은 화면과 어두운 화면에 맞춰 색을 바꾼다
 - 배치·구성 → `flowchart LR` (기계별 `subgraph`)
 - 처리 흐름 → `sequenceDiagram` (`autonumber`, 분기는 `alt`)
 - 데이터 → `erDiagram`, 상태 → `stateDiagram-v2`

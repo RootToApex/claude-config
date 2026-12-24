@@ -56,7 +56,7 @@ description: "사용자가 작업을 맡기면 answer-intent 다음, brainstormi
 - 지시서의 `related_decisions`에는 `recall`과 `brain search`로 찾은 결정 번호와 본문을 넣는다. 일꾼은 기록 체계 주입을 받지 못한다.
 - **문서가 먼저다.** 설계 문서(docs/policy·sa·erd·api)가 있는 저장소에서 동작·인터페이스·구조·데이터를 바꾸는 구현 지시서를 쓰기 전에, 그 변경이 문서에 적혀 있는지 본다. 없으면 문서 수정을 같은 지시서의 첫 수용 기준으로 넣거나 문서 작업을 먼저 보낸다. 일꾼이 쓰는 문서·주석에는 `~/.claude/doc-writing-rules.md` 의 표가 적용된다(일꾼 규칙에 같은 절이 있다). 반영 전 변경 묶음을 읽을 때 그 표에 걸리는 표기가 없는지 본다.
 - 결과는 허브가 검증한다. 필수 검사는 허브가 직접 돌리고, 그 증거를 붙여 `apply`한다. 적용하면 작업 폴더는 바로 지워진다.
-- brain 저장소의 수정 지시서에는 시험 전체와 함께 "안 쓰는 import·변수" 검사를 필수로 넣는다: `{"id": "hub-ruff", "actor": "hub", "command": ["/Users/dev/.local/share/pytools-venv/bin/ruff", "check", "--select", "F401,F841", "brain"], "cwd": ".", "required": true}`. 무시 주석(noqa)으로 덮지 않게 금지 사항에 적는다. 하네스 저장소에는 넣지 않는다(시험이 쓰는 재노출이 대부분 걸려 틀린 지적이 된다).
+- brain 저장소의 수정 지시서에는 시험 전체와 함께 "안 쓰는 import·변수" 검사를 필수로 넣는다: `{"id": "hub-ruff", "actor": "hub", "command": ["<홈 절대 경로>/.local/share/pytools-venv/bin/ruff", "check", "--select", "F401,F841", "brain"], "cwd": ".", "required": true}`. 무시 주석(noqa)으로 덮지 않게 금지 사항에 적는다. 하네스 저장소에는 넣지 않는다(시험이 쓰는 재노출이 대부분 걸려 틀린 지적이 된다).
 - 예외 1: 슬랙·노션·지메일·아티팩트처럼 Claude 전용 도구가 필요한 일은 Claude 서브에이전트나 허브가 맡는다.
 - 예외 2: `~/.claude`처럼 일꾼이 읽을 수 없는 경로가 필요한 일. 이때는 일꾼이 스크립트를 만들고, 허브가 검토한 뒤 실행한다.
 - 예외 3: Codex 한도가 바닥났을 때는 Claude 서브에이전트가 맡는다.
