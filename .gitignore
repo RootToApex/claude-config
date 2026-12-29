@@ -26,3 +26,5 @@ __pycache__/
 *credentials*
 *secret*
 !/hooks-extra/hooks/guard-secret-bypass.sh
+!/hooks/secret_patterns.py
+!/hooks/tests/test_secret_patterns.py

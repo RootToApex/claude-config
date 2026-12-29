@@ -116,6 +116,101 @@ class PublicPush(unittest.TestCase):
         self.assertIsNone(self.push('git push https://github.com/someone/private-app.git dev'))
         self.assertIsNone(self.push('git push origin --delete old'))
 
+    def test_push_after_something_else(self):
+        self.commit('비밀회사')
+        self.git('remote', 'add', 'origin', URL)
+        for form in ('ls\n{}', '({})', '{{ {}; }}', 'A=1 {}', 'env A=1 {}', 'time {}', "bash -c '{}'", 'if true; then {}; fi',
+                     'x=$({})', '/usr/bin/{}', 'ls | tail -1 && {}'):
+            with self.subTest(form):
+                self.assertIn('비공개 낱말', self.push(form.format('git push origin dev')))
+        for command in ("echo 'git push origin dev'", "cat > a.md <<'E'\ngit push origin dev\nE", "git log --grep 'git push'"):
+            with self.subTest(command):
+                self.assertIsNone(self.push(command))
+
+    def test_remote_chosen_by_git(self):
+        self.commit('비밀회사')
+        self.git('remote', 'add', 'origin', 'https://github.com/someone/private-app.git')
+        self.git('remote', 'add', 'pub', URL)
+        self.assertIsNone(self.push('git push'))
+        for key in ('branch.dev.remote', 'remote.pushDefault', 'branch.dev.pushRemote'):
+            with self.subTest(key):
+                self.git('config', key, 'pub')
+                self.assertIn('비공개 낱말', self.push('git push'))
+                self.git('config', '--unset', key)
+        self.git('config', 'branch.dev.remote', 'pub')
+        self.git('config', 'branch.dev.pushRemote', 'origin')
+        self.assertIsNone(self.push('git push'))
+
+    def test_push_address_differs_from_fetch_address(self):
+        self.commit('비밀회사')
+        self.git('remote', 'add', 'origin', 'https://github.com/someone/private-app.git')
+        self.git('update-ref', 'refs/remotes/origin/dev', 'HEAD')
+        self.git('remote', 'set-url', '--push', 'origin', URL)
+        self.assertIn('비공개 낱말', self.push('git push origin dev'))
+        self.git('remote', 'set-url', '--push', '--add', 'origin', 'https://github.com/someone/private-app.git')
+        self.assertIn('비공개 낱말', self.push('git push origin dev'))
+
+    def test_push_that_cannot_be_read(self):
+        self.git('remote', 'add', 'origin', URL)
+        for command in ('git push $REMOTE dev', 'cd "$X" && git push', "ssh host 'cd brain && git push'",
+                        "python3 - <<'E'\nimport os; os.system('git push origin dev')\nE"):
+            with self.subTest(command):
+                self.assertIn('풀어 읽지 못했', self.push(command))
+        # 부르는 줄과 글이 떨어져 있어도 본다
+        self.assertIn('풀어 읽지 못했', self.push("python3 - <<'E'\nimport subprocess\nc = 'git push origin dev'\nsubprocess.run(c.split())\nE"))
+        # 기록 도구에 준 설명과 글을 고치는 코드는 막지 않는다
+        self.assertIsNone(self.push("notes add --title 'git push 를 막는다'"))
+        self.assertIsNone(self.push("python3 - <<'E'\nt = t.replace('a', 'git push origin dev')\nE"))
+        self.git('remote', 'set-url', 'origin', 'https://github.com/someone/private-app.git')
+        self.assertIsNone(self.push("ssh host 'cd app && git push'"))
+
+    def test_other_branches_and_deletion(self):
+        self.git('remote', 'add', 'origin', URL)
+        self.git('switch', '-qc', 'feat/x')
+        self.commit('비밀회사')
+        self.git('switch', '-q', 'dev')
+        self.assertIsNone(self.push('git push origin dev'))
+        for command in ('git push --all origin', 'git push origin feat/x', 'git switch feat/x && git push origin HEAD',
+                        'git push --mirror origin', "git push origin 'refs/heads/*:refs/heads/*'"):
+            with self.subTest(command):
+                self.assertIn('비공개 낱말', self.push(command))
+        self.assertIsNone(self.push('git push origin :feat/x'))
+
+    def test_dry_run_is_not_scanned(self):
+        self.commit('비밀회사')
+        self.git('remote', 'add', 'origin', URL)
+        for command in ('git push --dry-run origin dev', 'git push -n', 'git commit -qm x && git push -fn origin dev', 'cd "$X" && git push -n'):
+            with self.subTest(command):
+                self.assertIsNone(self.push(command))
+        for command in ('git push -n --no-dry-run origin dev', 'git push -o -n origin dev',
+                        'git push -n origin dev; git push origin dev'):
+            with self.subTest(command):
+                self.assertIn('비공개 낱말', self.push(command))
+        self.assertIn('올리지 않았다', self.push('git push -n $X origin dev'))  # $X 가 --no-dry-run 일 수 있다
+
+    def test_folder_that_can_be_read(self):
+        self.commit('비밀회사')
+        self.git('remote', 'add', 'origin', URL)
+        script = f"cat > /tmp/x.sh <<'E'\ncd {self.repo} && git push origin dev\nE\nchmod +x /tmp/x.sh; /tmp/x.sh"
+        for command in (f'cd {self.repo} &>/dev/null && git push origin dev', f'cd {self.repo} &>>/tmp/l && git push origin dev', script):
+            with self.subTest(command):
+                self.assertIn('비공개 낱말', self.push(command, cwd='/'))
+        for command in ('cd "$(git rev-parse --show-toplevel)" && git push origin dev', 'git -C "$(pwd)" push origin dev'):
+            with self.subTest(command):
+                self.assertIn('비공개 낱말', self.push(command))
+                self.git('remote', 'set-url', 'origin', 'https://github.com/someone/private-app.git')
+                self.assertIsNone(self.push(command))
+                self.git('remote', 'set-url', 'origin', URL)
+
+    def test_moved_branch(self):
+        self.git('remote', 'add', 'origin', URL)
+        self.git('branch', 'feat/clean')
+        self.commit('비밀회사')
+        self.assertIsNone(self.push('git checkout feat/clean && git push origin HEAD'))
+        self.assertIsNone(self.push('git switch -c feat/y feat/clean && git push -u origin HEAD'))
+        self.assertIn('비공개 낱말', self.push('git switch -c feat/y && git push -u origin HEAD'))
+        self.assertIn('비공개 낱말', self.push('git checkout a.md && git push'))
+
     def test_failed_check_is_denied(self):
         self.assertIn('실패', self.push(f'git push {URL} no-such-branch'))
 

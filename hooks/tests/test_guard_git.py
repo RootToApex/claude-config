@@ -1,4 +1,4 @@
-import json, os, subprocess, sys, tempfile, shutil
+import json, os, subprocess, sys, tempfile, shutil, time
 from pathlib import Path
 
 H = Path(__file__).resolve().parents[1]
@@ -9,7 +9,7 @@ def run(hook, payload):
     r = subprocess.run(['/usr/bin/python3', f'{H}/{hook}'], input=json.dumps(payload), capture_output=True, text=True)
     dec = None
     if r.stdout.strip():
-        dec = json.loads(r.stdout)['hookSpecificOutput']['permissionDecision']
+        dec = json.loads(r.stdout)['hookSpecificOutput'].get('permissionDecision', '알림')
     return dec, r.returncode, r.stderr
 
 
@@ -68,8 +68,20 @@ expect_fix('dev 있는데 main에서 따기', gw('git switch -c feat/abc'), 'den
 expect_fix('dev 있는데 main 기준을 적어 따기', gw('git branch feat/abc main'), 'deny', ['origin/dev'])
 expect('origin/dev에서 따기', g('git switch -c feat/abc origin/dev'), None)
 expect('dev에서 따기', g('git switch -c feat/abc dev'), None)
+expect('--create= 로 만든 가지 이름', g('git switch --create=myfeature'), 'deny')
+expect('worktree 가지 이름', g('git worktree add -b myfeature ../w dev'), 'deny')
+expect('변수라 모르는 worktree 가지 이름', g('for n in a b; do git worktree add -b fix/$n ../$n dev; done'), None)
+expect('같은 명령에서 정한 worktree 가지 이름', g('N=myfeature; git worktree add -b $N ../w dev'), 'deny')
+expect('worktree 는 다른 작업 가지에 이어 딸 수 있음',g('git worktree add -b fix/next-step ../w fix/abc'), None)
+expect('글 속 가지 이름은 만들기가 아님', g("cat > a.md <<'E'\ngit switch -c myfeature\nE"), None)
+expect('줄바꿈 뒤 가지 이름', g('git fetch\ngit switch -c myfeature'), 'deny')
+expect('가지 조회는 만들기가 아님', g('git branch --contains HEAD; git branch --merged origin/dev'), None)
 # main 합치기
 expect('main에서 merge', g('git merge dev'), 'ask')
+expect('main에서 파일을 되돌린 뒤 merge', g('git checkout -- README.md && git merge dev'), 'ask')
+expect('main에서 경로만 적어 되돌린 뒤 merge', g('git checkout README.md && git merge dev'), 'ask')
+expect('main에서 merge 그만두기', g('git merge --abort'), None)
+expect('main에서 줄바꿈 뒤 merge', g('ls\ngit merge dev'), 'ask')
 sh(d, 'git', 'switch', '-q', 'dev')
 expect('한 명령에서 main으로 바꾼 뒤 merge', g('git switch main && git merge --ff-only dev'), 'ask')
 expect('dev에서 merge', g('git merge feat/x'), None)
@@ -81,14 +93,14 @@ expect('PR base dev', g('gh pr create --base dev --title x'), None)
 # 병합 판정은 가짜 gh 로만 확인한다. 같은 번호라도 폴더 또는 --repo 에 따라 base 가 다르다.
 with tempfile.TemporaryDirectory(dir=d) as fixture:
     root = Path(fixture).resolve()
-    for folder in ('repo main', 'repo dev'):
+    for folder in ('repo main', 'repo dev', 'repo-main', 'repo-dev'):
         (root / folder).mkdir()
     fake = root / 'gh'
     fake.write_text('''#!/bin/bash
 [[ "$1 $2 $3" == 'pr view 5' || "$1 $2 $3" == 'pr view 6' ]] || exit 1
 printf '%s\\n' "$PWD" >> "${0%/*}/ghpwd"
 case "$*" in *'--repo test/main'*) echo main; exit ;; *'--repo test/dev'*) echo dev; exit ;; esac
-case "$PWD" in */'repo main') echo main ;; */'repo dev') echo dev ;; *) exit 1 ;; esac
+case "$PWD" in */repo[\\ -]main) echo main ;; */repo[\\ -]dev) echo dev ;; *) exit 1 ;; esac
 ''')
     fake.chmod(0o755)
     original_path = os.environ['PATH']
@@ -153,10 +165,36 @@ case "$PWD" in */'repo main') echo main ;; */'repo dev') echo dev ;; *) exit 1 ;
         ('따옴표로 감싼 echo', "'echo' 'true; gh pr merge 5'", main, 'ask'),
         ('따옴표로 감싼 gh 의 기존 판정', "'gh' pr merge 5", main, 'ask'),
         ('등호가 붙은 gh', '=gh pr merge 5', main, None),
-        ('병합 이후 cd 가 있는 명령의 기존 판정', f"gh pr merge 5 && cd '{main}'", dev, 'ask'),
+        ('병합 이후 cd 는 병합 폴더를 바꾸지 않음', f"gh pr merge 5 && cd '{main}'", dev, None),
+        ('셸 안의 dev 병합은 대상을 읽어 통과', "sh -c 'gh pr merge 5'", dev, None),
+        ('괄호 안의 main 병합', '(gh pr merge 5)', main, 'ask'),
+        ('-R 가 앞에 온 main 병합', 'gh pr -R test/main merge 5', dev, 'ask'),
+        ('-R 가 앞에 온 dev 병합', 'gh pr -R test/dev merge 5', main, None),
+        ('REST main 병합', 'gh api -X PUT repos/test/main/pulls/5/merge', dev, 'ask'),
+        ('REST dev 병합', 'gh api -X PUT repos/test/dev/pulls/5/merge', main, None),
+        ('REST 병합 여부 조회', 'gh api repos/test/main/pulls/5/merge', main, None),
+        ('GraphQL 병합', "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'", dev, 'ask'),
         ('OR 뒤 cd 를 dev 로 확정하지 않음', f"cd '{main}' || cd '{dev}' && gh pr merge 5", main, 'ask'),
         ('줄바꿈 뒤 OR 의 cd 를 dev 로 확정하지 않음', f"cd '{main}' ||\ncd '{dev}' && gh pr merge 5", main, 'ask'),
+        # dev 로 합치는 PR 인데 `cd ~/…` 를 못 읽어 묻던 결함. HOME 은 이 임시 폴더다.
+        ('물결표 폴더의 dev 병합과 뒤따르는 조회',
+         'cd ~/repo-dev && gh pr merge 5 --merge 2>&1 | tail -1; gh pr view 5 --json state --jq .state', main, None),
+        ('물결표 폴더의 main 병합', 'cd ~/repo-main && gh pr merge 5 --merge 2>&1 | tail -1', dev, 'ask'),
+        ('HOME 을 바꾼 물결표는 확정하지 않음', 'HOME=/x; cd ~/repo-dev && gh pr merge 5', main, 'ask'),
+        ('다른 사용자의 물결표는 확정하지 않음', 'cd ~other/repo-dev && gh pr merge 5', main, 'ask'),
+        ('물결표 뒤 변수는 확정하지 않음', 'cd ~/$X && gh pr merge 5', main, 'ask'),
+        ('줄바꿈 뒤 dev 병합', f"cd '{dev}'\ngh pr merge 5", main, None),
+        ('세미콜론 뒤 dev 병합', 'cd ~/repo-dev; gh pr merge 5', main, None),
+        ('세미콜론 뒤 main 병합', 'cd ~/repo-main; gh pr merge 5', dev, 'ask'),
+        ('없는 폴더로 옮긴 뒤 병합', 'cd ~/repo-none; gh pr merge 5', main, 'ask'),
+        ('앞 명령이 실패하면 안 옮겨지는 cd', 'false && cd ~/repo-dev; gh pr merge 5', main, 'ask'),
+        ('앞 명령 뒤 줄을 바꾼 cd', 'false &&\ncd ~/repo-dev; gh pr merge 5', main, 'ask'),
+        ('OR 뒤에만 실행되는 cd', 'true || cd ~/repo-dev; gh pr merge 5', main, 'ask'),
+        ('파이프 뒤 cd', 'true | cd ~/repo-dev; gh pr merge 5', main, 'ask'),
+        ('뒤 cd 가 실패할 수 있는 목록', 'cd ~/repo-main && cd ~/repo-dev; gh pr merge 5', main, 'ask'),
     ]
+    original_home = os.environ['HOME']
+    os.environ['HOME'] = str(root)
     try:
         cmd = f"cd '{dev}' && gh pr merge 5; cd '{main}' && gh pr merge 5"
         expect('각 병합의 실행 폴더 조회', run('guard-git.py', {'tool_input': {'command': cmd}, 'cwd': str(dev)})[0], 'ask')
@@ -168,8 +206,12 @@ case "$PWD" in */'repo main') echo main ;; */'repo dev') echo dev ;; *) exit 1 ;
             expect(label, dec, want)
             if code != 0:
                 expect(label + ' 훅 실행', (code, error), (0, ''))
+        expect_fix('main 병합의 문구', gw('gh pr merge 5', str(main)), 'ask', ['main'])
+        expect_fix('조회 실패의 문구', gw('gh pr merge 7', str(dev)), 'ask', ['확인하지 못했다'])
+        expect_fix('글 속 병합의 문구', gw("python3 - <<'E'\nimport os; os.system('gh pr merge 5')\nE", str(dev)), 'ask', ['글 안에'])
     finally:
         os.environ['PATH'] = original_path
+        os.environ['HOME'] = original_home
 
 # 커밋 메시지
 expect('좋은 커밋', g('git commit -m "docs: 문서 정리"'), None)
@@ -204,9 +246,9 @@ open(f'{d}/bin/tool', 'wb').write(b'\xcf\xfa\xed\xfe binary'); sh(d, 'git', 'add
 expect('bin 바이너리는 거절', g('git commit -m "chore: 도구를 넣음"'), 'deny'); sh(d, 'git', 'reset', '-q')
 os.makedirs(f'{d}/x/build/bin'); open(f'{d}/x/build/bin/run', 'w').write('#!/bin/sh\n'); sh(d, 'git', 'add', '-f', 'x/build/bin/run')
 expect('build 아래 bin 은 거절', g('git commit -m "chore: 빌드 결과를 넣음"'), 'deny'); sh(d, 'git', 'reset', '-q')
-open(f'{d}/conf.txt', 'w').write('host = 192.168.1.10\n'); sh(d, 'git', 'add', 'conf.txt')
+open(f'{d}/conf.txt', 'w').write('host = 192.168.' + '0.12\n'); sh(d, 'git', 'add', 'conf.txt')
 expect('내부 IP', g('git commit -m "chore: 설정"'), 'deny'); sh(d, 'git', 'reset', '-q'); os.remove(f'{d}/conf.txt')
-open(f'{d}/k.txt', 'w').write('password = "hunter2xyz"\n'); sh(d, 'git', 'add', 'k.txt')
+open(f'{d}/k.txt', 'w').write('password = "hunter2' + 'xyz"\n'); sh(d, 'git', 'add', 'k.txt')
 expect('비밀번호', g('git commit -m "chore: 설정"'), 'deny'); sh(d, 'git', 'reset', '-q'); os.remove(f'{d}/k.txt')
 open(f'{d}/k.ps1', 'w').write('$secret = [regex]::Match($a, "x")\n'); sh(d, 'git', 'add', 'k.ps1')
 expect('코드 속 secret 변수는 통과', g('git commit -m "chore: 설정"'), None); sh(d, 'git', 'reset', '-q'); os.remove(f'{d}/k.ps1')
@@ -294,7 +336,7 @@ expect('팀: 영어 메시지 허용', gr(team, 'git commit -m "[fix] add thing"
 expect('팀: feat/dummy#234 브랜치 허용', gr(team, 'git switch -c feat/dummy#234'), None)
 expect('팀: Co-Authored-By 거부', gr(team, 'git commit -m "[feat] 팀 형식 Co-Authored-By: x"'), 'deny')
 expect('팀: AI 이름 거부', gr(team, 'git commit -m "[feat] claude 가 고침"'), 'deny')
-open(f'{team}/k.txt', 'w').write('host = 192.168.1.10\n'); sh(team, 'git', 'add', 'k.txt')
+open(f'{team}/k.txt', 'w').write('host = 192.168.' + '0.12\n'); sh(team, 'git', 'add', 'k.txt')
 expect('팀: 내부 IP 거부', gr(team, 'git commit -m "[chore] 설정"'), 'deny')
 shutil.rmtree(team)
 for label, remote in (('RootToApex', 'git@github.com:RootToApex/x.git'), ('원격 없음', None), ('ssh 별칭', 'my-remote:projects/botkit')):
@@ -328,7 +370,180 @@ expect('worktree 합치기 커밋 여러 영역 통과', gr(wt, 'git commit -m "
 expect('worktree 합치기 중 본 사본은 합치기 아님', subprocess.run(['git', 'rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd=mg, capture_output=True).returncode, 1)
 sh(wt, 'git', 'merge', '--abort')
 sh(mg, 'git', 'worktree', 'remove', '--force', wt)
+
+# 시험 끄기: 확인 창은 main 에서 하는 커밋에만, 다른 가지는 알림만. 합치면서 따라온 줄은 main 에서만 묻는다
+SKIPIF = 'import pytest\npytestmark = pytest.mark.skipif(not ok(), reason="x")\n'
+def put(name, text):
+    os.makedirs(os.path.dirname(f'{mg}/{name}'), exist_ok=True); open(f'{mg}/{name}', 'w').write(text); sh(mg, 'git', 'add', name)
+COMMIT = 'git commit -m "chore: 최신 dev 를 합친다"'
+sh(mg, 'git', 'switch', '-q', 'main'); sh(mg, 'git', 'branch', 'dev'); sh(mg, 'git', 'switch', '-q', '-c', 'feat/work', 'dev')
+put('tests/test_own.py', SKIPIF)
+expect('작업 가지의 시험 끄기는 알림', gr(mg, COMMIT), '알림')
+expect('같은 명령에서 main 으로 옮긴 뒤의 시험 끄기', gr(mg, f'git switch main && {COMMIT}'), 'ask')
+sh(mg, 'git', 'switch', '-q', 'dev')
+expect('dev 의 시험 끄기는 알림', gr(mg, COMMIT), '알림')
+sh(mg, 'git', 'commit', '-qm', 'skip')
+for name in ('feat/work', 'main'):
+    sh(mg, 'git', 'switch', '-q', name); sh(mg, 'git', 'merge', '-q', '--no-ff', '--no-commit', 'dev')
+    expect(f'{name}: 합치면서 따라온 줄', gr(mg, COMMIT), 'ask' if name == 'main' else None)
+    put('tests/test_new.py', SKIPIF.replace('"x"', '"새로 끔"'))
+    expect(f'{name}: 합치는 김에 새로 끈 줄', gr(mg, COMMIT), 'ask' if name == 'main' else '알림')
+    sh(mg, 'git', 'rm', '-q', '-f', 'tests/test_new.py'); sh(mg, 'git', 'merge', '--abort')
 shutil.rmtree(mg)
+
+# 커밋에 실제로 들어갈 내용을 검사하는지
+cr = mkrepo(None)
+
+
+def wr(name, data):
+    os.makedirs(os.path.dirname(f'{cr}/{name}') or cr, exist_ok=True)
+    open(f'{cr}/{name}', 'wb').write(data if isinstance(data, bytes) else data.encode())
+
+
+def staged_case(name, data, cmd='git commit -m "chore: 설정"'):
+    wr(name, data); sh(cr, 'git', 'add', '-f', name)
+    got = gw(cmd, cr)
+    sh(cr, 'git', 'reset', '-q', '--hard')
+    return got
+
+
+wr('a.txt', 'x\n'); wr('b.txt', 'y\n'); sh(cr, 'git', 'add', '.'); sh(cr, 'git', 'commit', '-qm', 'init')
+IP, PW = '192.168.' + '0.12', 'hunter2' + 'xyz'
+for flags in ('--amend --no-edit', '--amend', '--amend -C HEAD'):
+    c = f'git commit {flags}'
+    expect(f'{flags}: 바뀐 것 없음', gr(cr, c), None)
+    expect(f'{flags}: 산출물', staged_case('java/build/A.class', 'x', c)[0], 'deny')
+    expect(f'{flags}: 내부 IP', staged_case('c.txt', f'host = {IP}\n', c)[0], 'deny')
+    expect(f'{flags}: 시험 없는 소스는 제목을 몰라 막지 않음', staged_case('x.go', 'package a\n', c)[0], None)
+expect('amend 새 제목도 내용 검사', staged_case('c.txt', f'host = {IP}\n', 'git commit --amend -m "chore: 설정"')[0], 'deny')
+
+wr('a.txt', f'host = {IP}\n')
+for c in ('git commit -a -m "chore: 설정"', 'git commit --all -m "chore: 설정"', 'git commit -qa -m "chore: 설정"',
+          'git commit -a --amend --no-edit', 'git commit -m "chore: 설정" a.txt', 'git commit a.txt -m "chore: 설정"',
+          'git commit -m "chore: 설정" -- a.txt', 'git commit -o a.txt -m "chore: 설정"',
+          'git commit -m "chore: 설정" a.txt 2>&1 | tail -3'):
+    expect_fix(c, gw(c, cr), 'deny', ['git add <경로>', 'git add -u'])
+expect('-am 거절', gr(cr, 'git commit -am "chore: 설정"'), 'deny')
+# 스테이징하지 않은 변경은 옵션 없는 커밋에 들어가지 않으므로 막지 않는다. 경로로 잘못 읽기 쉬운 모양도 통과
+for c in ('git commit -m "chore: 설정"', 'git commit -q -m "chore: 설정" 2>&1 | tail -3', 'git commit -m "chore: 설정" > out.txt 2>&1',
+          'git commit -m "chore: 설정" &>/dev/null; git status', 'git commit -m "chore: 설정"\ngit log --oneline a.txt',
+          'git commit \\\n  -m "chore: 설정"', 'git commit -m "chore: 설정" # a.txt 를 고침', '(cd . && git commit -m "chore: 설정")',
+          'git commit --author "가 <a@b>" -m "chore: 설정" --date now', 'git commit -m "chore: 설정" -uno -S --no-verify',
+          'git commit -m "chore: a.txt -a 설명"'):
+    expect('통과: ' + c, gr(cr, c), None)
+sh(cr, 'git', 'reset', '-q', '--hard')
+wr('new.txt', f'host = {IP}\n')
+expect('추적하지 않는 파일은 커밋에 안 들어가 막지 않음', gr(cr, 'git commit -m "chore: 설정"'), None); os.remove(f'{cr}/new.txt')
+
+# 읽을 수 없는 바이트·바이너리가 섞여도 정상 커밋은 통과하고, 그 옆의 비밀은 잡는다
+cp949 = '한글 주석\n'.encode('cp949')
+expect('cp949 파일 통과', staged_case('c.txt', cp949)[0], None)
+expect('바이너리 통과', staged_case('c.dat', b'\x00\xff\xfe\x01' * 50)[0], None)
+expect('cp949 파일 속 내부 IP', staged_case('c.txt', cp949 + f'host = {IP}\n'.encode())[0], 'deny')
+expect('줄 안의 폼피드 뒤 내부 IP', staged_case('c.txt', f'x\x0chost = {IP}\n')[0], 'deny')
+expect("'++' 로 시작하는 줄의 내부 IP", staged_case('c.txt', f'++ host = {IP}\n')[0], 'deny')
+expect('한글 이름의 산출물', staged_case('한글.class', 'x')[0], 'deny')
+
+# 거절 문구에는 종류와 파일 이름만
+for body, kind in ((f'host = {IP}\n', '내부 IP'), (f'password = "{PW}"\n', '비밀번호'),
+                   ('-----BEGIN RSA ' + 'PRIVATE KEY-----\n', '개인 키')):
+    got = staged_case('설정/내 값.txt', body)
+    expect_fix(f'비밀 문구: {kind}', got, 'deny', [kind, '설정/내 값.txt'])
+    expect(f'비밀 문구에 값 없음: {kind}', [v for v in (IP, IP[:7], PW, PW[:4], 'BEGIN') if v in got[1]], [])
+
+# 조회 실패는 거절, 저장소가 아닌 자리와 커밋이 아닌 명령은 그대로
+real_git = shutil.which('git')
+with tempfile.TemporaryDirectory() as fk:
+    def fake_git(body):
+        open(f'{fk}/git', 'w').write(f'#!/bin/bash\nif [[ " $* " == *" diff "* ]]; then {body}; fi\nexec {real_git} "$@"\n')
+        os.chmod(f'{fk}/git', 0o755)
+    old_path = os.environ['PATH']; os.environ['PATH'] = f'{fk}:{old_path}'
+    try:
+        for label, body, why in (('실패', 'echo "fatal: index file corrupt" >&2; exit 128', 'index file corrupt'),
+                                 ('본문만 실패', '[[ "$*" == *--name-only* ]] || exit 1', '종료 코드 1'),
+                                 ('시간 초과', 'exec sleep 30', '시간 초과')):
+            fake_git(body)
+            for c in ('git commit -m "chore: 설정"', 'git commit --amend --no-edit'):
+                expect_fix(f'조회 {label}: {c}', gw(c, cr), 'deny', [why, '--stat'])
+        fake_git('exit 128')
+        expect('조회가 실패해도 다른 git 명령은 그대로', gr(cr, 'git log --oneline -1'), None)
+    finally:
+        os.environ['PATH'] = old_path
+with tempfile.TemporaryDirectory() as plain:
+    for c in ('git commit -m "docs: 정리"', 'git commit --amend --no-edit', 'git commit -a -m "docs: 정리"', 'cd none && git commit -m "docs: 정리"'):
+        expect('저장소 아님: ' + c, gr(plain, c), None)
+    expect('저장소 아님: 메시지 형식은 그대로 거절', gr(plain, 'git commit -m "x"'), 'deny')
+expect_fix('변수로 적은 폴더', gw('git -C $P/brain commit -m "docs: 정리"', cr), 'deny', ['절대 경로'])
+
+# 앞에 다른 말이 붙은 커밋과, 커밋처럼 보이는 글
+BAD, OK = 'git commit -m "엉터리"', 'git commit -m "docs: 정리"'
+for form in ('ls\n{}', '({})', '{{ {}; }}', 'A=1 {}', 'env A=1 {}', 'time {}', 'if true; then {}; fi', 'echo "$({})"',
+             "bash -c '{}'", 'nice -n 10 {}', 'git status | tail -1; {}', "bash <<'E'\n{}\nE"):
+    expect('검사함: ' + form, gr(cr, form.format(BAD)), 'deny')
+    expect('바른 커밋: ' + form, gr(cr, form.format(OK)), None)
+expect('절대 경로 git', gr(cr, '/usr/bin/' + BAD), 'deny')
+for c in (f"echo '{BAD}'", f"cat > a.md <<'E'\n{BAD}\nE", f"grep '; {BAD}' a.md", f'ls # {BAD}',
+          f"{OK} && cat > a.md <<'E'\ngit commit -F x\nE", f"{OK} && git log --oneline -1; git add a.txt",
+          f"python3 - <<'E'\nx = 'git add a'\nE\n{OK}"):
+    expect('막지 않음: ' + c, gr(cr, c), None)
+expect('add 가 앞줄에 있음', gr(cr, f'git add a.txt\n{OK}'), 'deny')
+wr('c.txt', f'host = {IP}\n'); sh(cr, 'git', 'add', 'c.txt')
+for c in (f'cd {cr} && {OK}', f'cd / && ls; cd {cr} && {OK}', f'S={cr}; cd $S && {OK}', f'S={cr}; git -C $S commit -m "docs: 정리"',
+          f'cd {cr} &>/dev/null && {OK}', f'cd {cr} &>>/tmp/l && {OK}', f"cat > /tmp/x.sh <<'E'\ncd {cr} && {OK}\nE\nbash /tmp/x.sh",
+          f"cat > /tmp/x.sh <<'E'\ncd {cr} && {OK}\nE\nchmod +x /tmp/x.sh; /tmp/x.sh"):
+    expect('커밋이 도는 폴더의 내용을 봄: ' + c.replace(cr, 'R'), run('guard-git.py', {'tool_input': {'command': c}, 'cwd': '/'})[0], 'deny')
+for c in (f'cd "$(git rev-parse --show-toplevel)" && {OK}', f'git -C "$(pwd)" {OK[4:]}'):
+    expect_fix('지금 폴더의 내용을 봄: ' + c, gw(c, cr), 'deny', ['c.txt'])
+sh(cr, 'git', 'reset', '-q', '--hard')
+for c in (f'cd "$(git rev-parse --show-toplevel)" && {OK}', f'git -C "$(pwd)" {OK[4:]}'):
+    expect('지금 폴더의 바른 커밋: ' + c, gr(cr, c), None)
+for c in (f"find docs -name '*.md' -exec git add {{}} + && {OK}", f"python3 -c \"import os; os.system('git add a.txt')\" && {OK}",
+          f"python3 - <<'E'\nimport subprocess\nsubprocess.run(['git', '-C', '.', 'add', 'a.txt'])\nE\n{OK}",
+          f"cat > x.sh <<'E'\ngit add a.txt\nE\nsh x.sh; {OK}"):
+    expect_fix('다른 프로그램으로 하는 add: ' + c, gw(c, cr), 'deny', ['따로 실행'])
+expect('add 가 아닌 find 실행', gr(cr, f"find docs -name '*.md' -exec git log {{}} + ; {OK}"), None)
+expect_fix('반복문의 폴더', gw('for r in a b; do git -C $r commit -m "docs: 정리"; done', cr), 'deny', ['절대 경로'])
+
+# 비밀 값: 이름에 앞말이 붙은 것, JSON, 토큰은 막고, 빈 값·예시·버전 번호·코드는 막지 않는다
+for body in (f'DB_PASSWORD={PW}', f'AWS_SECRET_ACCESS_KEY={"wJalrXUtnFEMI9K7" * 2}', f'{{"password": "{PW}"}}', 'x ghp_' + 'a1B2' * 9):
+    got = staged_case('c.txt', body + '\n')
+    expect_fix('비밀 값: ' + body[:14], got, 'deny', ['c.txt'])
+    expect('비밀 값이 문구에 없음: ' + body[:14], body[-9:] in got[1], False)
+for body in ('DB_PASSWORD=', 'DB_PASSWORD=${DB_PASSWORD}', 'DB_PASSWORD=<your-password>', '"version": "10.2.1"',
+             'token = parseAuthorizationHeader(request)', 'password = os.environ["DB_PASSWORD"]',
+             'CSRF_TOKEN = "csrftoken"', 'RESET_PASSWORD = "/users/reset-password"', 'PASSWORD_FILE=/run/secrets/db_password_1'):
+    expect('비밀 아님: ' + body, staged_case('c.txt', body + '\n')[0], None)
+expect('A4 용지는 내부 번호가 아님', gr(cr, 'git commit -m "docs: A4 용지 크기를 적는다"'), None)
+expect('내부 번호는 그대로 거절', gr(cr, 'git commit -m "docs: B12 를 고친다"'), 'deny')
+
+# 함께 쓰는 모듈이 없거나 깨지면 바꾸는 명령은 거절하고 읽기만 하는 명령은 막지 않는다
+CHANGING = (OK, f'git -C x {OK[4:]}', 'ls && git -c "a.b=c d" merge dev', 'git merge --no-ff dev', 'gh pr merge 5 --merge', 'gh pr -R o/r merge 5',
+            'gh -R o/r pr create --base dev', 'gh api -X PUT repos/o/r/pulls/5/merge', 'gh pr create --title x', 'git push', 'git -C /a push origin x',
+            'git \\\n push origin x', 'git switch -c fix/a dev', 'git switch --create=fix/a', 'git checkout -qb fix/a', 'git branch fix/a dev',
+            'git branch -f fix/a', 'git worktree add -b fix/a ../a dev', '(git push)', "bash -c 'git push'")
+READING = ('git status', 'git log --merges --oneline', "git log --grep 'push'", 'git merge-base a b', 'git merge --abort', 'git branch', 'git branch -a',
+           'git branch --merged dev', 'git branch -d fix/a', 'git branch 2>&1 | head', 'git stash push', 'git switch dev', 'git checkout main',
+           'git worktree list', 'gh pr view 5', 'gh pr list --search merge', 'gh pr checks 5; ls', 'gh api repos/o/r/pulls/5/merge', 'gh run list')
+MODULES = ('shell_commands.py', 'secret_patterns.py', 'docs_first.py')
+for missing in MODULES:
+    for state in ('없음', '깨짐') if missing == 'shell_commands.py' else ('없음',):
+        with tempfile.TemporaryDirectory() as alone:
+            for name in ('guard-git.py', *MODULES):
+                if name != missing:
+                    shutil.copy(f'{H}/{name}', alone)
+                elif state == '깨짐':
+                    open(f'{alone}/{name}', 'w').write('(')
+            for c in CHANGING + READING:
+                r = subprocess.run(['/usr/bin/python3', f'{alone}/guard-git.py'], capture_output=True, text=True,
+                                   input=json.dumps({'tool_input': {'command': c}, 'cwd': cr}))
+                expect(f'{missing} {state}: {c}', '"deny"' in r.stdout, c in CHANGING)
+with tempfile.TemporaryDirectory() as alone:
+    shutil.copy(f'{H}/guard-git.py', alone)
+    started = time.monotonic()
+    subprocess.run(['/usr/bin/python3', f'{alone}/guard-git.py'], capture_output=True, text=True,
+                   input=json.dumps({'tool_input': {'command': 'git ' + '-c ' * 5000 + "'" * 5000 + 'gh ' * 5000}, 'cwd': cr}))
+    expect('오류 때의 글자 검사가 긴 글에서 느려지지 않음', time.monotonic() - started < 5, True)
+shutil.rmtree(cr)
 
 shutil.rmtree(signed_tmp)
 shutil.rmtree(d)

@@ -11,3 +11,187 @@ deny	git push --force origin fix/x
 deny	git push -f
 ask	cd ~/없는폴더-@$@ && git push
 pass	git push -u origin fix/help-page
+# 셋째 칸은 창에 있어야 할 글(!로 시작하면 없어야 할 글, ¦ 로 나눔). @B@ 는 금지 가지 저장소, @R@ 는 원격보다 커밋 7개 앞선 main 저장소
+deny	cd ~/@B@ && git push
+deny	git -C ~/@B@ push origin
+deny	cd ~/@B@ && git push -u origin HEAD
+deny	cd ~/@B@ && git push origin HEAD:refs/heads/other
+deny	cd ~/@B@ && git push origin HEAD:main
+deny	cd ~/@B@ && git push origin @
+deny	cd ~/@B@ && git push origin HEAD~1:other
+deny	git push origin chore/keep-local-only-branch
+pass	cd ~/@B@ && git push origin fix/x
+deny	cd ~/@F@ && git push --mirror origin
+deny	cd ~/@F@ && git push --mirror
+ask	cd ~/@F@ && git push --all origin	모든 가지
+ask	cd ~/@R@ && git push	main에 올리기 확인¦저장소: acme/shop¦커밋: 7개¦feat: 한글 제목¦따옴표 "안" '밖' \n 100% $HOME¦그 밖에 2개¦배포까지 시작¦!본문은¦!반영되지 않았습니다
+ask	cd ~/@R@ && git push origin same:refs/heads/main	커밋: 없음
+ask	cd ~/@R@ && git push origin same:main HEAD:dev	커밋: 없음
+ask	cd ~/@R@ && git commit -m a && git push origin main	반영되지 않았습니다
+ask	cd ~/@R@ && git push origin nothing:main	커밋: 확인하지 못함
+ask	cd ~/@R@ && git push https://u:secret-token@example.test/acme/other.git main	저장소: acme/other¦!secret-token¦커밋: 확인하지 못함
+ask	cd ~/@R@ && git push backup main	저장소: example.test/solo¦!secret-token
+ask	cd ~/@R@ && git push $REMOTE main	저장소: 확인하지 못함
+ask	cd ~/@R@ && git push -o ci.skip origin main	저장소: acme/shop
+ask	cd ~/@R@ && git push origin > /tmp/log	저장소: acme/shop
+ask	cd ~/@R@ && git push --repo origin	저장소: acme/shop
+ask	cd ~/@R@ && git push origin :main	가지 삭제 확인
+ask	cd ~/@R@ && git push origin --delete main	가지 삭제 확인
+ask	cd "$DIR" && git push	확인하지 못했습니다¦!main에 올리기 확인
+# 실행되지 않는 글의 push 는 통과하고, 실행되는 자리는 그대로 잡는다. @N@ 은 줄바꿈
+pass	cat > a.md <<'E'@N@git push origin main@N@E
+pass	cat > a.sh <<'E'@N@git push origin main@N@E
+pass	cat > a.sh <<'E'@N@git push origin main@N@E@N@cat a.sh; git add a.sh
+pass	tee a.sh <<'E'@N@git push origin main@N@E
+pass	echo 'git push origin main'
+pass	printf '%s\n' 'git push origin main --force'
+pass	echo 'git push origin main' > a.md
+pass	echo 'git push origin main' | sort | head -1
+pass	grep -rn 'git push origin main' docs
+pass	rg 'git push origin main' docs | head
+pass	git commit -m 'docs: git push origin main 설명을 고친다'
+pass	M='git push origin main'; git commit -m "$M"
+pass	git log --grep 'git push origin main'
+pass	gh pr create --base dev --title x --body 'git push origin main'
+pass	ls # git push origin main
+pass	python3 - <<'E'@N@t = t.replace('a', 'git push origin main')@N@E
+pass	python3 -c 'print("git push origin main")'
+pass	node -e 'console.log("git push origin main")'
+pass	python3 - <<'E'@N@s = '`git push origin main` 를 쓴다'@N@E
+pass	echo 'git push -f origin x'
+pass	grep 'chore/keep-local-only-branch' a; echo 'git push origin chore/keep-local-only-branch'
+pass	python3 t.py <<'E'@N@git push origin main@N@E
+pass	for c in 'git push origin main'; do echo "$c"; done
+ask	ls@N@git push origin main
+ask	(git push origin main)
+ask	{ git push origin main; }
+ask	A=1 git push origin main
+ask	env A=1 git push origin main
+ask	time git push origin main
+ask	sudo -u me git push origin main
+ask	/usr/bin/git push origin main
+ask	if true; then git push origin main; fi
+ask	x=$(git push origin main)
+ask	echo `git push origin main`
+ask	bash -c 'git push origin main'
+ask	bash -lc "git push origin main"
+ask	eval 'git push origin main'
+ask	bash <<'E'@N@git push origin main@N@E
+ask	sh <<E@N@git push origin main@N@E
+ask	bash -s <<'E'@N@git push origin main@N@E
+ask	echo 'git push origin main' | bash
+ask	echo 'git push origin main' | tee a.sh | sh
+ask	cat <<'E' | bash@N@git push origin main@N@E
+ask	bash <<< 'git push origin main'
+ask	source <(echo 'git push origin main')
+ask	echo 'git push origin main' | (bash)
+ask	(echo 'git push origin main') | bash
+ask	echo 'git push origin main' | while read c; do $c; done
+ask	while read c; do eval "$c"; done <<'E'@N@git push origin main@N@E
+ask	cat > a.sh <<'E'@N@git push origin main@N@E@N@bash a.sh
+ask	cat > a.sh <<'E'@N@git push origin main@N@E@N@chmod +x a.sh && ./a.sh
+ask	cat > a.sh <<'E'@N@git push origin main@N@E@N@. ./a.sh
+ask	echo 'git push origin main' > a.sh; nohup ./a.sh &
+ask	echo 'git push origin main' > a.sh; echo ls >> a.sh; sh a.sh
+ask	echo 'git push origin main' > a.sh; cat a.sh | sh
+ask	echo 'git push origin main' > a.sh; bash < a.sh
+ask	tee a.sh <<'E'@N@git push origin main@N@E@N@sh a.sh
+ask	echo 'git push origin main' > a.sh; cp a.sh b.sh; sh b.sh
+ask	echo 'git push origin main' > a.sh; for f in *.sh; do bash $f; done
+ask	printf 'all:\n\tgit push origin main\n' > Makefile; make
+deny	python3 - <<'E'@N@open('a.sh','w').write('git push origin main')@N@E@N@bash a.sh
+deny	python3 - <<'E'@N@import os; os.system('git push origin main')@N@E
+deny	python3 -c "import subprocess as s; s.run('git push origin main', shell=True)"
+deny	python3 - <<'E'@N@from subprocess import check_call@N@c = 'git push origin main'@N@check_call(c.split())@N@E
+deny	node -e 'require("child_process").execSync("git push origin main")'
+deny	perl -e 'system "git push origin main"'
+deny	ruby -e '`git push origin main`'
+deny	osascript -e 'do shell script "git push origin main"'
+deny	cat > a.py <<'E'@N@import os; os.system('git push origin main')@N@E@N@python3 a.py
+ask	echo 'git push origin main' | python3 -c 'import os,sys; os.system(sys.stdin.read())'
+ask	python3 -c 'print("git push origin main")' | bash
+ask	ssh host 'git push origin main'
+ask	ssh host bash <<'E'@N@git push origin main@N@E
+ask	docker exec c sh -c 'git push origin main'
+ask	printf x | xargs git push origin main
+ask	find . -exec git push origin main \;
+ask	alias p='git push origin main'; p
+ask	trap 'git push origin main' EXIT
+ask	tmux send-keys 'git push origin main' Enter
+ask	X='git push origin main'; $X
+ask	X='git push origin main'; eval "$X"
+ask	X='git push origin main'; bash -c "$X"
+ask	for c in 'git push origin main'; do ssh h "$c"; done
+ask	f(){ "$@"; }; f git push origin main
+ask	git rebase --exec 'git push origin main' dev
+ask	git config alias.p '!git push origin main'
+ask	echo "git push origin main
+deny	bash -c 'git push --force origin x'
+deny	x=$(git push -f)
+deny	echo 'git push origin +x' | sh
+deny	python3 -c "import os; os.system('git push -f origin x')"
+deny	ls@N@git push origin chore/keep-local-only-branch
+deny	cat > a.sh <<'E'@N@git push --mirror@N@E@N@sh a.sh
+deny	cd ~/@F@ && ls; cd ~/@B@ && git push
+deny	B=chore/keep-local-only-branch; git push origin $B
+pass	cd ~/@P@ && git status; cd ~/@F@ && git push
+ask	cd ~/@F@ && git status; cd ~/@P@ && git push
+pass	(cd ~/@P@ && ls); cd ~/@F@ && git push
+# 폴더를 옮긴 뒤 출력을 버리는 모양
+ask	cd ~/@P@ &>/dev/null && git push
+ask	cd ~/@P@ &>>/tmp/l && git push
+ask	cd ~/@P@ >&! /tmp/l && git push
+pass	cd ~/@F@ &>/dev/null && git push
+ask	cd ~/@P@ && cd "$(git rev-parse --show-toplevel)" && git push	main에 올리기 확인
+pass	cd ~/@F@ && git -C "$(pwd)" push
+# 같은 명령에서 가지를 옮긴 뒤. @M@ 은 지금 dev 이고, 원격보다 2개 앞선 main 과 금지 가지가 있다
+pass	cd ~/@M@ && git push
+ask	cd ~/@M@ && git checkout main && git push	main에 올리기 확인¦저장소: acme/both¦커밋: 2개¦main 커밋 2
+ask	cd ~/@M@ && git switch main && git pull && git push origin HEAD	커밋: 2개
+ask	cd ~/@M@ && git checkout main && git push origin HEAD:main	커밋: 2개
+ask	cd ~/@M@ && git checkout main && git push origin HEAD~1:main	커밋: 1개¦main 커밋 1
+ask	cd ~/@M@; git checkout main; git push
+ask	cd ~/@M@ && git push && git checkout main && git push	main에 올리기 확인
+deny	cd ~/@M@ && git checkout chore/keep-local-only-branch && git push
+pass	cd ~/@M@ && git checkout main && git push origin dev
+pass	cd ~/@M@ && git checkout main && git switch dev && git push
+pass	cd ~/@M@ && git checkout main.txt && git push
+pass	cd ~/@R@ && git checkout same && git push
+pass	cd ~/@R@ && git switch -c fix/new && git push -u origin HEAD
+ask	cd ~/@R@ && git checkout same; git push
+ask	cd ~/@R@ && git checkout a.txt && git push
+ask	cd ~/@M@ && git push --branches origin	모든 가지¦커밋: 2개
+# 연습 push 는 아무것도 올리지 않는다. 명령으로 확실히 읽었을 때만 통과한다
+pass	git push --dry-run origin main
+pass	git push -n origin main 2>&1 | head -3
+pass	cd ~/@P@ && git push -n
+pass	git push -fn origin main
+pass	git push --force --dry-run origin main
+pass	cd "$X" && git push --dry-run
+pass	bash -c 'git push -n origin main'
+pass	$PY a.py; git push --dry-run origin main
+ask	git push --dry-run --no-dry-run origin main
+ask	git push -o -n origin main
+ask	git push -n $X origin main
+ask	git push $X origin main
+ask	ssh host 'git push --dry-run origin main'
+ask	git push -n origin main; git push origin main
+deny	git push -n origin x; git push -f origin x
+# 다른 언어의 코드 글에서만 찾은 push 는 창 대신 막는다
+deny	python3 - <<'E'@N@import subprocess@N@for c in ["git push origin main"]:@N@    print(c)@N@E	파일에 적어¦git 명령으로 직접
+pass	python3 - <<'E'@N@import subprocess@N@for c in ["git push origin dev"]:@N@    print(c)@N@E
+deny	cd "$X"; python3 -c "import os; os.system('git push')"
+ask	git push origin main; python3 -c "import os; os.system('git push origin main')"
+# 기록 도구에 넘긴 글과 경로에 *·~ 가 든 rg
+pass	~/Developer/projects/brain/bin/rec add --content 'git push --force origin main'
+pass	cd ~/Developer/projects/brain && bin/brain search 'git push origin main'
+ask	/x/projects/brain/bin/rec add --content 'git push origin main'
+ask	~/Developer/projects/brain/bin/rec add --title "$(git push origin main)"
+pass	rg 'git push --force' *.md
+pass	rg 'git push origin main' ~/x
+ask	rg 'git push origin main' $X
+ask	rg --pre 'git push origin main' *.md
+# 같은 명령에서 쓴 스크립트를 경로로 실행
+ask	cat > /tmp/x.sh <<'E'@N@cd ~/@P@ && git push@N@E@N@chmod +x /tmp/x.sh; /tmp/x.sh	main에 올리기 확인
+pass	cat > /tmp/x.sh <<'E'@N@cd ~/@F@ && git push@N@E@N@chmod +x /tmp/x.sh; /tmp/x.sh
+ask	cat > x.sh <<'E' && ./x.sh@N@git push origin main@N@E
