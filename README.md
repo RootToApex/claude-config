@@ -34,7 +34,17 @@ echo '{"tool_input":{"subagent_type":"Explore"}}' | bash hooks/guard-agent-model
 
 `~/.claude` 를 통째로 덮지 말고 하나씩 옮깁니다.
 
-1. 훅 파일을 `~/.claude/hooks/` 에 복사합니다. `guard-git.py` 는 `shell_commands.py` 와, `guard-public-push.py` 는 `guard-git.py` 와 함께, `skill-gate` 는 폴더째 옮깁니다.
+1. 훅 파일을 `~/.claude/hooks/` 에 복사합니다. 아래 훅은 옆의 파일이 같은 폴더에 있어야 합니다. `skill-gate` 는 폴더째 옮깁니다.
+
+   | 훅 | 함께 복사할 파일 | 빠졌을 때 |
+   | --- | --- | --- |
+   | `guard-git.py` | `shell_commands.py`, `secret_patterns.py`, `docs_first.py` | 커밋·merge·push·브랜치·PR 을 만드는 명령을 거절합니다 |
+   | `guard-push.sh` | `shell_commands.py` | push 마다 묻습니다 |
+   | `guard-public-push.py` | `shell_commands.py`, `secret_patterns.py` | push 를 거절합니다 |
+   | `guard-direct-edit.py` | `edit_targets.py` | 검사하지 못해 도구 호출마다 훅 오류가 납니다 |
+   | `guard-agent-model.sh` | `subscription.py` | `위임 예외:` 줄이 없는 호출을 막습니다 |
+   | `handoff-index.sh` | `subscription.py` | 기본 위임처 한 줄이 빠집니다 |
+
 2. 자기 `~/.claude/settings.json` 의 `hooks` 에 등록을 더합니다. 이벤트와 matcher 는 이 저장소의 `settings.json` 에서 같은 훅을 찾아 따릅니다.
 
    ```json
@@ -64,10 +74,29 @@ echo '{"tool_input":{"subagent_type":"Explore"}}' | bash hooks/guard-agent-model
 | `settings.json` 의 `cleanupPeriodDays`, `model`, `theme`, `enabledPlugins` | 개인 취향 값입니다 |
 | `hooks/guard-git.py` 의 `is_team_repo()` | 자기 GitHub 소유자 이름(소문자). 그대로 두면 자기 GitHub 저장소가 팀 저장소로 분류돼 커밋·브랜치 형식 검사를 건너뜁니다 |
 | `hooks/guard-git.py` 의 `SIGNED_REPOS` | Claude 공동 작성 서명을 허용할 자기 저장소의 폴더 이름. 비우면 `~/.claude` 를 뺀 모든 저장소에서 막습니다 |
-| `hooks/guard-public-push.py` 의 `PUBLIC_REPOS` | 올리기 전에 검사할 자기 저장소 이름. 막을 낱말은 `~/.config/public-push/words.txt` 에 한 줄씩 적습니다. `DEC`·`TSK`·`KNW` 번호 검사는 이 환경의 기록 번호를 막는 것이니 필요 없으면 `PATTERNS` 에서 뺍니다 |
+| `hooks/guard-public-push.py` 의 `PUBLIC_REPOS`, `public_name()` | 올리기 전에 검사할 자기 저장소 이름. `github.com` 이 아닌 ssh 별칭 주소는 `public_name()` 에 적은 소유자 이름으로 알아봅니다. 막을 낱말은 `~/.config/public-push/words.txt` 에 한 줄씩 적습니다. `DEC`·`TSK`·`KNW` 번호 검사는 이 환경의 기록 번호를 막는 것이니 필요 없으면 `PATTERNS` 에서 뺍니다 |
 | `hooks/guard-push.sh` 의 `keep-local-only-branch` | 절대 올리면 안 되는 자기 브랜치 이름. 없으면 그 검사를 뺍니다 |
-| `hooks/guard-agent-model.sh` | 별도 작업 하네스를 쓰지 않으면 `위임 예외:` 줄 검사를 뺍니다. 그대로 두면 `model` 을 적어도 막힙니다 |
+| `~/.claude/subscription.json` | 저장소에 없으니 새로 만듭니다([아래](#구독-파일)). 없으면 `guard-agent-model.sh` 가 `model` 을 적은 호출도 막습니다 |
+| `hooks/guard-direct-edit.py` 의 `LIMIT`, `SKIP`, `HARNESS` | 맡기지 않고 직접 고칠 수 있는 파일 수(2), 세지 않을 폴더(`~/Developer/notes`, `~/Developer/HANDOFF` 등), 작업 하네스를 시작하는 명령 모양 |
+| `hooks/guard-shared-files.py` 의 `TOP` | 전역 설정을 고쳐도 되는 폴더. `~/Developer` 에서 연 세션만 통과하므로, 그 폴더를 쓰지 않으면 어느 세션에서도 `~/.claude` 의 훅·스킬·설정을 편집 도구로 고칠 수 없습니다 |
+| `hooks/shell_commands.py` 의 `RECORD_FOLDER`, `RECORD_TOOLS` | 받은 글을 실행하지 않는 자기 기록 도구의 폴더와 이름. 여기 적은 도구에 넘긴 글 속의 push 는 묻지 않습니다 |
 | `hooks/handoff-index.sh` | `~/Developer` 와 검색 도구 경로 |
+
+### 구독 파일
+
+`~/.claude/subscription.json` 은 실제 작업을 어디에 맡길지 정합니다. 쓰는 구독에 맞춰 만듭니다.
+
+```json
+{ "claude": "max", "codex": "none" }
+```
+
+| 키 | 값 | 결과 |
+| --- | --- | --- |
+| `codex` | `none`, `plus` | 기본 위임처가 Claude 서브에이전트입니다. `model` 만 적으면 통과합니다 |
+| `codex` | `pro` | 기본 위임처가 Codex 하네스입니다. Agent 호출에 `위임 예외:` 줄도 있어야 합니다 |
+| `claude` | `none`, `pro`, `max`, `ultra` | 세션 시작 안내에만 보입니다. 기본 위임처는 바뀌지 않습니다 |
+
+두 키가 모두 있어야 하고, 파일이 없거나 값이 틀리면 `pro` 와 같은 규칙으로 막으면서 고칠 파일을 알려 줍니다. 만든 뒤에는 `/usr/bin/python3 ~/.claude/hooks/subscription.py line` 으로 판정을 봅니다.
 
 ## 훅
 
@@ -79,24 +108,30 @@ echo '{"tool_input":{"subagent_type":"Explore"}}' | bash hooks/guard-agent-model
 
 | 훅 | 걸리는 때 | 결과 | 시험 |
 | --- | --- | --- | --- |
-| `guard-push.sh` | Bash: push, `cat` | 막기: 강제 push, 지정한 브랜치 push, 60KB 넘는 파일을 `cat` 으로 통째로 읽기<br>묻기: `main` push, 현재 브랜치를 확인할 수 없는 push | `guard-push.test.sh`(push 만) |
-| `guard-git.py` | Bash: 브랜치, 커밋, merge, push, `gh pr` | 막기: 브랜치 이름과 기준, 커밋 메시지 형식(한국어 한 줄), 빌드 산출물, 비밀값과 내부 IP, 시험 없는 `feat`·`fix`, 여러 영역에 걸친 커밋<br>묻기: `main` merge, 대상이 `main` 이거나 확인되지 않는 PR, 시험을 끄는 커밋 | `test_guard_git.py` |
+| `guard-push.sh` | Bash: push, `cat` | 막기: 강제 push 와 `--mirror`, 지정한 브랜치 push, 다른 언어의 코드 글 안에 있는 `main` push, 60KB 넘는 파일을 `cat` 으로 통째로 읽기<br>묻기: `main` push(저장소와 올라갈 커밋을 보여 줍니다), 현재 브랜치를 확인할 수 없는 push | `guard-push.test.sh`(push 만) |
+| `guard-git.py` | Bash: 브랜치, 커밋, merge, push, `gh pr` | 막기: 브랜치 이름과 기준, 커밋 메시지 형식(한국어 한 줄), 빌드 산출물, 비밀값과 내부 IP, 시험 없는 `feat`·`fix`, 여러 영역에 걸친 커밋, 설계 문서가 있는 저장소에서 코드만 바뀐 커밋, `-a` 나 경로를 붙여 스테이징하지 않은 내용까지 넣는 커밋<br>묻기: `main` merge, 대상이 `main` 이거나 확인되지 않는 PR, `main` 에서 시험을 끄는 커밋<br>알리기: 다른 브랜치에서 시험을 끄는 커밋 | `test_guard_git.py`, `test_docs_first.py` |
 | `guard-commit-trailers.sh` | Bash: `git commit`, `gh pr create`·`edit` | 막기: AI 서명, 모델 이름, 세션 링크. 정해 둔 저장소의 `Co-Authored-By: Claude` 한 줄은 통과. 허용된 저장소인지는 `guard-git.py` 가 보므로 함께 등록합니다 | `test_guard_git.py`(서명만) |
-| `guard-public-push.py` | Bash: 공개용 저장소로 push | 막기: 새로 올라갈 커밋에 개인 경로, 이메일, 전화번호, 주민번호, 사설 IP, 토큰, 내부 기록 번호, 비공개 낱말이 있거나 작성자 이메일, 메시지의 모델명·세션 링크가 걸리는 경우. 커밋과 push 를 한 명령에 이어 쓴 경우. 커밋과 파일, 줄을 사유로 알립니다 | `test_guard_public_push.py` |
-| `guard-agent-model.sh` | Agent | 막기: `model` 이나 위임 사유 줄이 없는 호출. `fork` 는 통과 | 없음 |
-| `guard-read-size.sh` | Read | 막기: 구간 없이 60KB 넘는 파일 읽기, 안 바뀐 파일의 같은 구간을 세 번째 읽기 | 없음 |
+| `guard-public-push.py` | Bash: 공개용 저장소로 push | 막기: 새로 올라갈 커밋에 개인 경로, 이메일, 전화번호, 주민번호, 사설 IP, 토큰, 내부 기록 번호, 비공개 낱말이 있거나 작성자 이메일, 메시지의 모델명·세션 링크가 걸리는 경우. 커밋과 push 를 한 명령에 이어 쓴 경우. 공개용 저장소일 수 있는데 폴더나 원격을 읽지 못한 push. 커밋과 파일, 줄을 사유로 알립니다 | `test_guard_public_push.py` |
+| `guard-agent-model.sh` | Agent | 막기: `model` 이 없는 호출. 기본 위임처가 Codex 하네스면 위임 사유 줄이 없는 호출도 막습니다. `fork` 는 통과 | `test_subscription.py` |
+| `guard-read-size.sh` | Read | 막기: 구간 없이 60KB 넘는 파일 읽기, 안 바뀐 파일의 같은 구간이나 PDF 의 같은 쪽을 세 번째 읽기. 서브에이전트는 따로 셉니다 | `guard-read-size.test.sh` |
+| `guard-direct-edit.py` | 편집 도구, Bash | 막기: 맡기지 않고 한 요청에서 파일을 세 개째 직접 고치기. 시험 파일, 서브에이전트의 수정, 서브에이전트가 고친 저장소의 손질은 통과 | `test_guard_direct_edit.py` |
+| `guard-shared-files.py` | 편집 도구 | 막기: `~/Developer` 가 아닌 폴더에서 연 세션이 `~/.claude` 의 `hooks`·`skills`·`settings.json`·`CLAUDE.md` 를 고치기 | `test_guard_shared_files.py` |
+| `docs_first.py` | Write·Edit | 알리기: 설계 문서가 있는 저장소에서 문서보다 코드를 먼저 고칠 때, 세션마다 저장소별로 한 번 | `test_docs_first.py` |
 | `guard-migration.py` | Write·Edit | 막기: 이미 커밋된 DB 마이그레이션 수정 | `test_guard_git.py` |
 | `guard-memory-overwrite.py` | Write | 막기: 이미 있는 메모리 파일을 통째로 다시 쓰기 | `test_guard_memory_overwrite.py` |
 | `warn-edit.py` | Write·Edit 뒤 | 알리기: mermaid 테마 고정, 그림 없는 `docs/sa/` 문서 | `test_guard_git.py` |
-| `guard-korean-reply.py` | 답변을 끝낼 때 | 막기: 영어 위주 답변을 한 번 되돌려 한국어로 다시 쓰게 합니다 | `guard-korean-reply.test.sh` |
-| `handoff-index.sh` | 세션 시작 | 알리기: 기록과 문서를 찾는 방법 | 없음 |
+| `guard-korean-reply.py` | 모든 도구 앞, 답변을 끝낼 때 | 막기: 영어 위주로 쓴 글을 되돌려 한국어로 다시 쓰게 합니다. 요청마다 도구 앞 3번, 답변 끝 3번까지 | `guard-korean-reply.test.sh` |
+| `handoff-index.sh` | 세션 시작 | 알리기: 기록과 문서를 찾는 방법, 기본 위임처 | 없음 |
 | `skill-gate/` | 입력, 모든 도구 앞, Skill 뒤, 답변을 끝낼 때 | 알리기: 필요한 스킬 안내. 호출 여부도 기록합니다. `enforce` 로 바꾸면 막기 | `hooks/skill-gate/tests/` |
 | `settings.json` 안의 한 줄 명령 | Slack 전송 | 묻기: 보내기 전 본문 확인 | 없음 |
 | `settings.json` 안의 한 줄 명령 | Notion·Claude Docs 쓰기 | 막기: 본문에 Codex 가 언급된 경우 | 없음 |
 
+- 명령은 `shell_commands.py` 가 실행하지 않고 읽습니다. 여러 줄 명령, 괄호, `bash -c`, 같은 명령에서 쓰고 실행하는 스크립트 안의 git 명령까지 찾습니다. 비밀값과 내부 IP 모양은 `secret_patterns.py` 에 있습니다. 시험은 `test_shell_commands.py`, `test_secret_patterns.py` 입니다.
+- 설계 문서가 있는 저장소란 `docs/policy`·`docs/sa`·`docs/erd`·`docs/api` 중 하나가 있는 저장소입니다. `feat`·`fix`·`refactor`·`perf` 커밋만 보고, 문서가 같은 커밋이나 앞선 커밋에 있으면 통과합니다. 문서가 바뀔 일이 없으면 `git -c docs.none="이유" commit -m …` 로 이유를 적습니다.
+- `guard-direct-edit.py` 가 Bash 에서 찾는 것은 `>`·`tee` 로 직접 적는 글, `sed -i`, 명령에 바로 적은 파이썬의 파일 쓰기입니다. 따로 저장한 스크립트가 고치는 파일은 세지 못합니다. `guard-shared-files.py` 는 Bash 를 보지 않습니다.
 - `guard-git.py` 는 PR 을 합치기 전에 `gh pr view` 로 대상 브랜치를 조회합니다. 조회하지 못하면 묻습니다.
-- `guard-public-push.py` 는 검사 도중 오류가 나거나 100초를 넘기면 막습니다. `gitleaks` 가 있으면 비밀 값도 함께 찾습니다. 터미널에서 직접 하는 push, 스크립트나 별칭 안의 push 는 검사하지 못하므로 공개 전에는 따로 확인합니다.
-- `guard-read-size.sh` 는 읽은 기록을, `guard-read-size.sh` 와 `guard-push.sh` 는 큰 파일을 막은 기록을 `~/.claude/hooks/state/` 에 남깁니다.
+- `guard-public-push.py` 는 검사 도중 오류가 나거나 100초를 넘기면 막습니다. `gitleaks` 가 있으면 비밀 값도 함께 찾습니다. 터미널에서 직접 하는 push, 따로 저장한 스크립트나 별칭 안의 push 는 검사하지 못하므로 공개 전에는 따로 확인합니다.
+- `~/.claude/hooks/state/` 에 기록을 남깁니다. `guard-read-size.sh` 는 읽은 기록, `guard-read-size.sh` 와 `guard-push.sh` 는 큰 파일을 막은 기록, `guard-direct-edit.py` 는 고친 파일, `docs_first.py` 는 알림·거절·예외 이유, `guard-korean-reply.py` 는 막은 횟수입니다.
 - `skill-gate` 의 설정, 판정 범위, 저장하는 기록은 [skill-gate 문서](hooks/skill-gate/README.md)에 있습니다.
 
 ### 등록되지 않은 훅
@@ -198,22 +233,23 @@ sequenceDiagram
 
 ## 시험
 
-저장소 최상위에서 실행합니다. 임시 폴더를 만들어 쓰고 끝나면 지웁니다. `skill-gate` 시험은 빈 `.harness-tmp/` 를 남깁니다.
+저장소 최상위에서 실행합니다. 시험 파일 옆의 훅을 검사하므로, `~/.claude/hooks/` 에 복사한 뒤 그 안의 시험을 돌리면 설치한 훅을 검사합니다. 임시 폴더를 만들어 쓰고 끝나면 지웁니다. `skill-gate` 시험은 빈 `.harness-tmp/` 를 남깁니다.
 
 ```sh
 /usr/bin/python3 hooks/tests/test_guard_git.py
 /usr/bin/python3 -m unittest hooks/tests/test_guard_memory_overwrite.py
 /usr/bin/python3 hooks/tests/test_guard_public_push.py
+/usr/bin/python3 hooks/tests/test_guard_direct_edit.py
+/usr/bin/python3 hooks/tests/test_guard_shared_files.py
+/usr/bin/python3 hooks/tests/test_docs_first.py
+/usr/bin/python3 hooks/tests/test_subscription.py
+/usr/bin/python3 hooks/tests/test_shell_commands.py
+/usr/bin/python3 hooks/tests/test_secret_patterns.py
+bash hooks/tests/guard-push.test.sh
+bash hooks/tests/guard-read-size.test.sh
+bash hooks/tests/guard-korean-reply.test.sh
 bash hooks/tests/guard-notion-write.test.sh
 /usr/bin/python3 -m unittest discover -s hooks/skill-gate/tests -t .
-```
-
-아래 둘은 저장소 파일이 아니라 **`~/.claude/hooks/` 에 설치된 훅**을 검사합니다. 훅을 복사한 뒤에 돌립니다.
-`guard-push.test.sh` 는 홈 폴더에 `.pushguard-` 로 시작하는 임시 저장소를 만들었다가 지웁니다.
-
-```sh
-bash hooks/tests/guard-push.test.sh
-bash hooks/tests/guard-korean-reply.test.sh
 ```
 
 성공하면 종료 코드가 0 이고, 마지막 줄에 `실패 0`, `OK`, `통과` 중 하나가 나옵니다.
@@ -227,6 +263,7 @@ bash hooks/tests/guard-korean-reply.test.sh
 | `settings.json` 훅 | `hooks/teamapp-session-rules.sh`, `hooks/teamapp-domain-guard.sh`, `hooks/guard-prod-release.sh` | 등록을 지웁니다 |
 | `settings.json` 훅 | `~/Developer/projects/` 아래 [codex-harness](https://github.com/RootToApex/codex-harness), [brain](https://github.com/RootToApex/brain), [claude-buddy-clawd](https://github.com/RootToApex/claude-buddy-clawd) 폴더의 스크립트 | 쓰지 않는 도구의 등록을 지웁니다. `codex-harness` 것은 Python 이라 남겨 두면 입력, Bash, 답변 끝내기가 막힙니다 |
 | `settings.json` 상태줄 | `statusline/usage-status.sh` | `statusLine` 을 지웁니다 |
+| `guard-agent-model.sh`, `handoff-index.sh`, `CLAUDE.md`, 스킬 | `~/.claude/subscription.json` | [구독 파일](#구독-파일)을 보고 만듭니다 |
 | `CLAUDE.md`, 스킬 | `리뷰렌즈.md`, `doc-writing-rules.md`, `publish-checklist.md`, `~/Developer/HANDOFF/_규칙.md` | 자기 문서로 바꾸거나 그 줄을 뺍니다 |
 | `CLAUDE.md`, 스킬 | 기록 명령 `rec`·`recall`·`brain`·`brain-rec`([brain](https://github.com/RootToApex/brain)), 작업 하네스 `harness.py`([codex-harness](https://github.com/RootToApex/codex-harness)) | `doc-refresh`, `delegate-review`, `codex-ask` 는 이 도구 없이는 그대로 쓸 수 없습니다 |
 | `CLAUDE.md` | 브라우저 자동화 도구 `ego-browser` | 쓰지 않으면 그 줄을 뺍니다 |
