@@ -12,7 +12,10 @@ command -v jq >/dev/null 2>&1 || exit 0
 fp=$(printf '%s' "$input" | jq -r '.tool_input.file_path // empty')
 lim=$(printf '%s' "$input" | jq -r '.tool_input.limit // empty')
 off=$(printf '%s' "$input" | jq -r '.tool_input.offset // empty')
+pages=$(printf '%s' "$input" | jq -r '.tool_input.pages // empty' | tr -d '[:space:]')   # PDF 는 쪽으로 나눠 읽는다
 sid=$(printf '%s' "$input" | jq -r '.session_id // "nosession"')
+# 서브에이전트 안에서만 오는 값이다. session_id 는 부모와 같아 이것으로 나눠 센다(agent_type 은 --agent 로 연 본 세션에도 온다)
+aid=$(printf '%s' "$input" | jq -r '.agent_id // empty' | tr -cd 'a-zA-Z0-9_-')
 [ -z "$fp" ] && exit 0
 [ -f "$fp" ] || exit 0
 
@@ -48,10 +51,10 @@ if [ "$SKIP_SIZE" = 0 ] && [ -z "$lim" ] && [ "$size" -gt "$MAX_BYTES" ] 2>/dev/
 파일 전체가 정말 필요하면 서브에이전트에 넘기고 결론만 받아라." "size"
 fi
 
-# ── 2) 중복 읽기 가드 — 이 세션에서 같은 구간을 이미 읽었으면 막는다 ──────
-SF="$STATE_DIR/reads-$sid.tsv"
+# ── 2) 중복 읽기 가드 — 이 세션(서브에이전트는 저마다)에서 같은 구간을 이미 읽었으면 막는다 ──────
+SF="$STATE_DIR/reads-$sid${aid:+-$aid}.tsv"
 mkdir -p "$STATE_DIR" 2>/dev/null
-key=$(printf '%s\t%s\t%s' "$fp" "${off:-0}" "${lim:-0}")
+key=$(printf '%s\t%s\t%s\t%s' "$fp" "${off:-0}" "${lim:-0}" "${pages:-0}")
 # 2회까지는 봐준다 — auto-compact 로 내용이 밀려나면 한 번 더 읽는 게 정당하다.
 # 3회째부터 막는다.
 if [ -f "$SF" ]; then
