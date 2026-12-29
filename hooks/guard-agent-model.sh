@@ -1,7 +1,8 @@
 #!/bin/bash
 # Agent(서브에이전트) 호출 시 model 파라미터 누락을 차단한다.
 # 적지 않으면 부모 모델을 그대로 물려받으므로 훅으로 막는다. 규칙은 ~/.claude/CLAUDE.md 에도 있다.
-# Codex 기본 위임 강제 (예외 사유 줄 `위임 예외:` 없는 Agent 호출 차단)
+# 기본 위임처는 ~/.claude/subscription.json 이 정한다(판정은 subscription.py 한 곳).
+# claude 면 예외 줄 없이 통과하고, codex 면 예외 사유 줄 `위임 예외:` 없는 Agent 호출을 막는다.
 # 예외: subagent_type="fork"는 부모 모델을 강제 상속하므로 model 지정이 무시된다.
 
 input=$(cat)
@@ -32,7 +33,15 @@ case "$subagent_type" in
   claude-code-guide|statusline-setup) exit 0 ;;
 esac
 
-# 실제 작업은 Codex 하네스가 기본 위임처 → 프롬프트에 `위임 예외:` 줄(허용 사유 포함) 필수
+# 기본 위임처 판정은 subscription.py 한 곳. claude 면 예외 줄 없이 통과한다.
+worker=$(/usr/bin/python3 "$HOME/.claude/hooks/subscription.py" worker 2>/dev/null)
+case "$worker" in
+  claude) exit 0 ;;
+  codex) ;;
+  *) worker=unknown ;;
+esac
+
+# 기본 위임처가 Codex 하네스일 때 → 프롬프트에 `위임 예외:` 줄(허용 사유 포함) 필수
 prompt=$(printf '%s' "$input" | jq -r '.tool_input.prompt // ""' 2>/dev/null)
 # '사용자 지정'은 같은 줄에 사용자 원문 인용(따옴표)이 있어야 통과한다
 exc=$(printf '%s\n' "$prompt" | grep -E '^[[:space:]]*위임 예외:')
@@ -43,6 +52,9 @@ elif printf '%s\n' "$exc" | grep -E '사용자 지정' | grep -qE "['\"‘’“
   ok=1
 fi
 if [ "$ok" -ne 1 ]; then
+  if [ "$worker" = "unknown" ]; then
+    echo "[주의] 구독 파일을 읽지 못해 Codex 기본 규칙으로 검사했습니다. ~/.claude/subscription.json 을 고치세요(codex: none/plus/pro, claude: none/pro/max/ultra)." >&2
+  fi
   cat >&2 <<'EOF'
 [차단] Claude 서브에이전트 호출에 위임 예외 사유가 없습니다.
 
