@@ -96,6 +96,18 @@ class DocsFirst(unittest.TestCase):
         self.put('docs/sa/overview.md', '새 구조')
         self.assertEqual(self.hook('docs_first.py', f, 's2'), {})
 
+    def test_no_reminder_when_new_docs_folder_is_untracked(self):
+        # git status 는 통째로 새로 생긴 폴더를 'docs/' 한 줄로만 보여 준다
+        self.g('rm', '-r', '-q', 'docs')
+        self.commit('n')
+        for i in range(6):  # 문서를 지운 커밋도 '최근' 범위 밖으로 밀어낸다
+            self.put('note.txt', 'b%d' % i)
+            self.commit('n')
+        self.put('docs/erd/order.md', '새 문서')
+        self.g('reset', '-q')
+        self.assertEqual(self.g('status', '--porcelain').strip(), '?? docs/')
+        self.assertEqual(self.hook('docs_first.py', {'file_path': str(self.d / 'app.py')}), {})
+
     def test_reminder_ignores_docs_and_tests(self):
         for name in ('docs/sa/overview.md', 'tests/test_a.py', 'note.txt'):
             self.assertEqual(self.hook('docs_first.py', {'file_path': str(self.d / name)}), {})

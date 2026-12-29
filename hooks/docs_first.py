@@ -91,7 +91,7 @@ def main():
     session = re.sub(r'[^\w-]', '', str(data.get('session_id') or ''))
     if not top or not session:
         return
-    if any(DOC.match(l[3:]) for l in git(top, 'status', '--porcelain').splitlines()) or docs_committed_before(top):
+    if any(DOC.match(l[3:]) for l in git(top, 'status', '--porcelain', '--untracked-files=all', '--', 'docs', 'README.md').splitlines()) or docs_committed_before(top):
         return
     os.makedirs(STATE, exist_ok=True)
     mark = os.path.join(STATE, 'docs-first-' + session + '.txt')
