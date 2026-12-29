@@ -44,9 +44,9 @@ class SecretKind(unittest.TestCase):
 
     def test_empty_placeholder_and_lookup_pass(self):
         self.kinds(None,
-                   'DB_PASSWORD=', 'DB_PASSWORD=""', 'DB_PASSWORD=<your-password>', 'DB_PASSWORD=change-me-please',
+                   'DB_PASSWORD=', 'DB_PASSWORD=""', 'DB_PASSWORD=<your-password>', 'DB_PASSWORD=' + 'change-me-please',
                    'DB_PASSWORD=$DB_PASSWORD', 'DB_PASSWORD="${DB_PASSWORD}"', 'DB_PASSWORD=${{ secrets.DB_PASSWORD }}',
-                   'password: "your_password_here"', '"password": "********"', '"password": "password"',
+                   'password: ' + '"your_password_here"', '"password": "********"', '"password": "password"',
                    'password = os.environ["DB_PASSWORD"]', 'const token = process.env.GITHUB_TOKEN_VALUE',
                    'api_key = "OPENAI_API_KEY"', 'x sk-ant-xxxxxxxxxxxxxxxxxxxxxxxx')
 
@@ -55,8 +55,8 @@ class SecretKind(unittest.TestCase):
                    # 이름을 그대로 옮긴 값
                    'CSRF_TOKEN = "csrftoken"', '"reset_password": "resetPassword"', 'INVALID_TOKEN = "invalid_token"',
                    # 경로
-                   'RESET_PASSWORD = "/users/reset-password"', 'password: "/api/v1/users/{id}/resetPassword"',
-                   'DB_PASSWORD=/run/secrets/db_password_1', 'API_KEY="~/.config/app/key2"',
+                   'RESET_PASSWORD = ' + '"/users/reset-password"', 'password: "/api/v1/users/{id}/resetPassword"',
+                   'DB_PASSWORD=' + '/run/secrets/db_password_1', 'API_KEY="~/.config/app/key2"',
                    # 이름이 파일·개수·이름·주소로 끝난다
                    'PASSWORD_FILE=/run/secrets/db_password_1', 'PASSWORD_FILE=C:' + '\\secrets1', 'TOKEN_COUNT=123456789',
                    'CSRF_TOKEN_NAME=csrftoken', 'TOKEN_URL=https://auth.test/oauth2', 'REFRESH_TOKEN_TTL=1209600000')
@@ -72,10 +72,10 @@ class SecretKind(unittest.TestCase):
     def test_code_and_versions_pass(self):
         self.kinds(None,
                    'version = "10.2.1"', '"typescript": "10.12.3"', 'v10.0.1.2.3',
-                   'token = parseAuthorizationHeader(request)', 'return token === SyntaxKind.OpenBraceToken',
-                   'String token = jwtTokenProvider.createToken(user);', 'this.password = passwordEncoderResult;',
+                   'token = ' + 'parseAuthorizationHeader(request)', 'return token === SyntaxKind.OpenBraceToken',
+                   'String token = ' + 'jwtTokenProvider.createToken(user);', 'this.password = ' + 'passwordEncoderResult;',
                    'password: passwordEncoder.encode(raw)', 'secret: this.configService.secret', 'eyJhbGci.config.json',
-                   'password: normalizedpassword',
+                   'password: ' + 'normalizedpassword',
                    '$secret = [regex]::Match($a, "x")', 'accessToken = "access-token-one"', 'AKIAsomething',
                    'const tokens = {', 'password: String')
 

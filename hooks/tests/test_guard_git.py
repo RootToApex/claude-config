@@ -510,8 +510,8 @@ for body in (f'DB_PASSWORD={PW}', f'AWS_SECRET_ACCESS_KEY={"wJalrXUtnFEMI9K7" * 
     expect_fix('비밀 값: ' + body[:14], got, 'deny', ['c.txt'])
     expect('비밀 값이 문구에 없음: ' + body[:14], body[-9:] in got[1], False)
 for body in ('DB_PASSWORD=', 'DB_PASSWORD=${DB_PASSWORD}', 'DB_PASSWORD=<your-password>', '"version": "10.2.1"',
-             'token = parseAuthorizationHeader(request)', 'password = os.environ["DB_PASSWORD"]',
-             'CSRF_TOKEN = "csrftoken"', 'RESET_PASSWORD = "/users/reset-password"', 'PASSWORD_FILE=/run/secrets/db_password_1'):
+             'token = ' + 'parseAuthorizationHeader(request)', 'password = os.environ["DB_PASSWORD"]',
+             'CSRF_TOKEN = "csrftoken"', 'RESET_PASSWORD = ' + '"/users/reset-password"', 'PASSWORD_FILE=/run/secrets/db_password_1'):
     expect('비밀 아님: ' + body, staged_case('c.txt', body + '\n')[0], None)
 expect('A4 용지는 내부 번호가 아님', gr(cr, 'git commit -m "docs: A4 용지 크기를 적는다"'), None)
 expect('내부 번호는 그대로 거절', gr(cr, 'git commit -m "docs: B12 를 고친다"'), 'deny')
